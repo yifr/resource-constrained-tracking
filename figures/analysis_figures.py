@@ -1,8 +1,8 @@
 """
-Figures for the optimization analysis (from scripts/boids_analysis.jl,
-scripts/structure_fl_analysis.jl and the sigma-sensitivity runs of boids_observer.jl).
+Figures for the optimization analysis (from experiments/boids_analysis.jl,
+experiments/yang.jl and the sigma-sensitivity runs of experiments/boids.jl).
 
-    python3 scripts/analysis_figures.py
+    python3 figures/analysis_figures.py
 
 Writes to docs/tutorial/media/:
   yang_surface.png     Exp 1 log-likelihood over the price per group and the supergroup discount r

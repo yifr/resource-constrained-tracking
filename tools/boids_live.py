@@ -1,7 +1,7 @@
 """
-Live view of scripts/boids_stream.jl.
+Live view of experiments/boids_stream.jl.
 
-    julia -t 2 --project=. scripts/boids_stream.jl | python3 scripts/boids_live.py
+    julia -t 2 --project=. experiments/boids_stream.jl | python3 tools/boids_live.py
 
 Left:  birds colored by their current physical group (connected through near neighbors).
 Right: the model's latest percept. Each bird gets the color of its smallest perceived

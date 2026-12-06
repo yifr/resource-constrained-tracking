@@ -1,14 +1,14 @@
 #!/bin/zsh
-# Media for docs/tutorial/tutorial.md. Run from the project root after scripts/boids_observer.jl
-# and scripts/boids_inspect.py.
+# Media for docs/tutorial/tutorial.md. Run from the project root after experiments/boids.jl
+# and figures/boids_inspect.py.
 set -e
 M=docs/tutorial/media
 A=output/anim
 mkdir -p $M
-python3 scripts/tutorial_figures.py
-# needs output/analysis/ from scripts/boids_analysis.jl, scripts/structure_fl_analysis.jl and the
-# --sig-p 1 / --sig-p 4 runs of boids_observer.jl (output/boids_sigp1, output/boids_sigp4)
-python3 scripts/analysis_figures.py
+python3 figures/tutorial_figures.py
+# needs output/analysis/ from experiments/boids_analysis.jl, experiments/yang.jl and the
+# --sig-p 1 / --sig-p 4 runs of experiments/boids.jl (output/boids_sigp1, output/boids_sigp4)
+python3 figures/analysis_figures.py
 cp output/figs/facility_exp1_confusion.png output/figs/facility_exp2_psychometric.png $M/
 
 pal() {  # $1 = filter chain, $2 = input, $3 = output gif

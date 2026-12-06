@@ -6,7 +6,7 @@ the raw trials (data/yang2021/*.json, exported from their repo).
   Exp 2: P(choose H) vs morph level glo = lambda_G^2 / (lambda_G^2 + lambda_C^2),
          mean over participants +- s.e.m.
 
-Usage: python3 scripts/human_targets.py   -> output/figs/human_exp1_confusion.png, human_exp2_psychometric.png
+Usage: python3 figures/human_targets.py   -> output/figs/human_exp1_confusion.png, human_exp2_psychometric.png
 Also writes output/human_targets.json with the numbers, for overlaying model results.
 """
 import json

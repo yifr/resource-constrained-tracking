@@ -5,8 +5,8 @@ Model vs. human figures.
   <name>_exp2_psychometric.png  P(reports hierarchical) vs morph level, human +- s.e.m.
                                 and model (Exp 2 is a prediction: no parameters refit)
 
-Usage: python3 scripts/compare_figures.py output/model/<variant>/predictions.json [name]
-Needs output/human_targets.json (from scripts/human_targets.py).
+Usage: python3 figures/compare_figures.py output/model/<variant>/predictions.json [name]
+Needs output/human_targets.json (from figures/human_targets.py).
 """
 import json
 import sys

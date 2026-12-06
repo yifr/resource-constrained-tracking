@@ -1,7 +1,7 @@
 """
-Look inside the facility-location grouping for one Boids run (a JSON from boids_observer.jl).
+Look inside the facility-location grouping for one Boids run (a JSON from experiments/boids.jl).
 
-    python3 scripts/boids_inspect.py output/boids/startle_3.0_s1.json [--lam 8]
+    python3 figures/boids_inspect.py output/boids/startle_3.0_s1.json [--lam 8]
 
 Writes output/anim/inspect_<run>_lam<lam>.mp4 with three panels:
   left    the flock, birds colored by the group they end up in (ground truth); x = predator

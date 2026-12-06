@@ -3,7 +3,7 @@ Real-time flock + perceptual grouping, streamed until you kill it (Ctrl-C).
 
 The flock is simulated at real speed (25 frames/s; free flight by default, see boids.jl).
 A background thread repeatedly takes the last WINDOW seconds of motion and solves the
-facility-location grouping problem (as in boids_observer.jl, at one price lambda). It can't finish one solve per frame, so every
+facility-location grouping problem (as in experiments/boids.jl, at one price lambda). It can't finish one solve per frame, so every
 frame reports the most recent finished percept and how old its evidence is.
 
 Output: one JSON object per line (per frame) on stdout:
@@ -19,13 +19,13 @@ Output: one JSON object per line (per frame) on stdout:
 Diagnostics go to stderr.
 
 Usage (needs >= 2 threads so the solver does not stall the flock):
-    julia -t 2 --project=. scripts/boids_stream.jl [--lambda 8] [--noise 8] [--n 50]
+    julia -t 2 --project=. experiments/boids_stream.jl [--lambda 8] [--noise 8] [--n 50]
           [--startle-every 0] [--predator-every 0] [--seed 1]
-    ... | python3 scripts/boids_live.py              live view
+    ... | python3 tools/boids_live.py              live view
     ... > run.jsonl                                  just record the per-frame groupings
 =#
 
-include(joinpath(@__DIR__, "boids_observer.jl"))
+include(joinpath(@__DIR__, "boids.jl"))
 
 function parse_args(args)
     o = Dict("lambda" => 8.0, "noise" => 8.0, "n" => 50.0, "startle-every" => 0.0,
@@ -47,10 +47,7 @@ function percept(buf, lambda)
 end
 
 function stream(o)
-    # Gurobi prints its license banner on stdout; keep stdout clean for the JSON stream
-    redirect_stdout(devnull) do
-        GRB_ENV[] = Gurobi.Env(output_flag = 0)
-    end
+    Grouping.gurobi_env()     # load the license now (its banner is kept off the JSON stream)
     Threads.nthreads() < 2 && @warn "run with `julia -t 2` so solving does not pause the flock"
     rng = MersenneTwister(Int(o["seed"]))
     N = Int(o["n"])

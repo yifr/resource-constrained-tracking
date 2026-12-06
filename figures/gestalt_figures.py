@@ -1,10 +1,10 @@
 """
 Draw the Gestalt displays and the groups the facility-location model finds in them.
-The model (costs and the Gurobi solve) is in scripts/gestalt.jl, which writes
+The model (costs and the Gurobi solve) is in experiments/gestalt.jl, which writes
 output/gestalt/displays.json.
 
-    julia --project=. scripts/gestalt.jl
-    python3 scripts/gestalt_figures.py
+    julia --project=. experiments/gestalt.jl
+    python3 figures/gestalt_figures.py
 
 Writes docs/tutorial/media/gestalt_groups.png.
 """

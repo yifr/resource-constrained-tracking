@@ -452,4 +452,4 @@ A quick check suggests that the model, read out with the same probabilistic choi
 
 ---
 
-*Data: Yang, S., Bill, J., Drugowitsch, J., & Gershman, S. J. (2021). Human visual motion perception shows hallmarks of Bayesian structural inference. Scientific Reports, 11, 3714. Bill, J., Pailian, H., Gershman, S. J., & Drugowitsch, J. (2020). Hierarchical structure is employed by humans during visual motion perception. PNAS, 117, 24581. Code, figures and animations: `scripts/` in this repository. Regenerate the media with `docs/tutorial/make_media.sh`.*
+*Data: Yang, S., Bill, J., Drugowitsch, J., & Gershman, S. J. (2021). Human visual motion perception shows hallmarks of Bayesian structural inference. Scientific Reports, 11, 3714. Bill, J., Pailian, H., Gershman, S. J., & Drugowitsch, J. (2020). Hierarchical structure is employed by humans during visual motion perception. PNAS, 117, 24581. Code: the model in `src/Grouping.jl`, one script per experiment in `experiments/`, figures in `figures/`. Regenerate the media with `docs/tutorial/make_media.sh`.*

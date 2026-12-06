@@ -1,5 +1,5 @@
 #=
-Optimization analysis of the Boids facility-location observer (scripts/boids_observer.jl),
+Optimization analysis of the Boids facility-location observer (experiments/boids.jl),
 on the stored runs in output/boids/.
 
 1. Formulations. For every window of a sample of runs, at several prices lambda, solve
@@ -17,11 +17,11 @@ on the stored runs in output/boids/.
 3. Parametric analysis in lambda. For two runs, solve the priced MILP on a grid of
    lambdas in every window: the optimal number of groups K*(t, lambda).
 
-Usage: julia --project=. scripts/boids_analysis.jl [duals]
+Usage: julia --project=. experiments/boids_analysis.jl [duals]
 Writes output/analysis/boids_{formulations,duals,duals_startle,phase}.json.
 =#
 
-include(joinpath(@__DIR__, "boids_observer.jl"))
+include(joinpath(@__DIR__, "boids.jl"))
 using Statistics
 
 const OUTA = joinpath(ROOT, "output", "analysis")
@@ -39,30 +39,6 @@ end
 
 window_frames(d) = [round(Int, w.t / d.dt) + 1 for w in d.windows]
 
-function solve_fl(C, lambda; weak = false, relax = false)
-    N = size(C, 1)
-    m = grb()
-    if relax
-        @variable(m, 0 <= y[1:N] <= 1)
-    else
-        @variable(m, y[1:N], Bin)
-    end
-    @variable(m, x[1:N, 1:N] >= 0)
-    @constraint(m, serve[i in 1:N], sum(x[i, :]) == 1)
-    if weak
-        @constraint(m, [j in 1:N], sum(x[:, j]) <= N * y[j])
-    else
-        @constraint(m, [i in 1:N, j in 1:N], x[i, j] <= y[j])
-    end
-    @objective(m, Min, sum(C[i, j] * x[i, j] for i in 1:N, j in 1:N) + lambda * sum(y))
-    optimize!(m)
-    yv = value.(y)
-    alpha = relax && !weak ? dual.(serve) : nothing
-    return (obj = objective_value(m), integral = all(v -> v < 1e-6 || v > 1 - 1e-6, yv),
-            K = count(>(0.5), yv), t = solve_time(m), nodes = relax ? 0 : MOI.get(m, MOI.NodeCount()),
-            alpha = alpha)
-end
-
 function formulations(files, lambdas)
     rows = []
     for file in files
@@ -70,14 +46,14 @@ function formulations(files, lambdas)
         P = positions(d)
         for f in window_frames(d), lam in lambdas
             C = cost_matrix(P, d.dt, f; sig_p = d.sig_p, sig_v = d.sig_v)
-            ms = solve_fl(C, lam)
-            mw = solve_fl(C, lam; weak = true)
-            ls = solve_fl(C, lam; relax = true)
-            lw = solve_fl(C, lam; weak = true, relax = true)
-            push!(rows, (run = basename(file), lambda = lam, opt = ms.obj, K = ms.K,
-                         lp_strong = ls.obj, lp_weak = lw.obj, strong_integral = ls.integral,
-                         t_milp_strong = ms.t, t_milp_weak = mw.t, nodes_strong = ms.nodes,
-                         nodes_weak = mw.nodes, milp_agree = isapprox(ms.obj, mw.obj; rtol = 1e-6)))
+            ms = facility(C; lambda = lam)
+            mw = facility(C; lambda = lam, weak = true)
+            ls = facility(C; lambda = lam, relax = true)
+            lw = facility(C; lambda = lam, weak = true, relax = true)
+            push!(rows, (run = basename(file), lambda = lam, opt = ms.cost, K = length(ms.reps),
+                         lp_strong = ls.cost, lp_weak = lw.cost, strong_integral = ls.integral,
+                         t_milp_strong = ms.time, t_milp_weak = mw.time, nodes_strong = ms.nodes,
+                         nodes_weak = mw.nodes, milp_agree = isapprox(ms.cost, mw.cost; rtol = 1e-6)))
         end
     end
     return rows
@@ -88,11 +64,11 @@ function duals(file, lam)
     P = positions(d)
     map(window_frames(d)) do f
         C = cost_matrix(P, d.dt, f; sig_p = d.sig_p, sig_v = d.sig_v)
-        lp = solve_fl(C, lam; relax = true)
+        lp = facility(C; lambda = lam, relax = true)
         sol = facility(C; lambda = lam)
         groups, lab = groups_of(sol)
-        (t = (f - 1) * d.dt, alpha = lp.alpha, integral = lp.integral, lp = lp.obj,
-         milp = sol.mismatch + lam * length(sol.reps), finest = lab)
+        (t = (f - 1) * d.dt, alpha = lp.alpha, integral = lp.integral, lp = lp.cost,
+         milp = sol.cost, finest = lab)
     end
 end
 
@@ -118,9 +94,6 @@ function run_duals(B)
 end
 
 function main_analysis()
-    redirect_stdout(devnull) do
-        GRB_ENV[] = Gurobi.Env(output_flag = 0)
-    end
     mkpath(OUTA)
     B = joinpath(ROOT, "output", "boids")
     all = sort(filter(endswith(".json"), readdir(B; join = true)))
@@ -152,7 +125,6 @@ end
 
 if abspath(PROGRAM_FILE) == (@__FILE__)
     if ARGS == ["duals"]          # only the dual prices
-        redirect_stdout(() -> (GRB_ENV[] = Gurobi.Env(output_flag = 0)), devnull)
         mkpath(OUTA)
         run_duals(joinpath(ROOT, "output", "boids"))
     else

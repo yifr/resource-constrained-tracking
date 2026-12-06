@@ -1,6 +1,5 @@
 output/
 external/
-archive/output/
 __pycache__/
 .DS_Store
 *.aux

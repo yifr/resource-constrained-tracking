@@ -1,5 +1,5 @@
 """
-Boids results (output/boids/*.json from scripts/boids_observer.jl).
+Boids results (output/boids/*.json from experiments/boids.jl).
 
 Figure
   boids_detection_by_lambda.png  for every splinter that leaves the main flock, against the
@@ -7,9 +7,9 @@ Figure
       when it physically separates (median, bars = interquartile range, detected splinters
       only); bottom, the fraction never seen as separate. One line per splinter size.
 
-Animations: scripts/boids_inspect.py.
+Animations: figures/boids_inspect.py.
 
-Usage: python3 scripts/boids_figures.py
+Usage: python3 figures/boids_figures.py
 """
 import glob
 import json

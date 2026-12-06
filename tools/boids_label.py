@@ -1,7 +1,7 @@
 """
 Label perceived groups in Boids scenes (one observer).
 
-    python3 scripts/boids_label.py [--name p1] [--n 104] [--speed 1.0]
+    python3 tools/boids_label.py [--name p1] [--n 104] [--speed 1.0]
 
 Each scene loops a few seconds of flock motion, in real time, around one of the model's
 evidence windows (output/boids/*.json). Label while it moves (or pause with space):

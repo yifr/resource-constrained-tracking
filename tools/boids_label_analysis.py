@@ -1,7 +1,7 @@
 """
-Compare one observer's Boids groupings (scripts/boids_label.py) with the model.
+Compare one observer's Boids groupings (tools/boids_label.py) with the model.
 
-    python3 scripts/boids_label_analysis.py data/boids_labels/<name>.jsonl
+    python3 tools/boids_label_analysis.py data/boids_labels/<name>.jsonl
 
 For each labeled scene, at the same moment:
   - the model's groups at each price lambda (output/boids/<run>.json, stored percepts);
@@ -34,7 +34,7 @@ from scipy.sparse.csgraph import connected_components  # noqa: E402
 from scipy.spatial.distance import cdist  # noqa: E402
 from sklearn.metrics import adjusted_rand_score  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "figures"))
 from human_targets import INK2  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent

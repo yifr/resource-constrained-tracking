@@ -22,7 +22,7 @@ every open representative costs lambda:
 
 The assignments x can be continuous: for fixed y each bird takes its cheapest open
 representative, so an integral optimum always exists (write-up, section 1c). Gurobi solves
-it to optimality (50 binaries).
+it to optimality (50 binaries); the model is `facility` in src/Grouping.jl.
 
 Splitting is a trade-off, not a rule: m birds whose (gap) mismatch to the
 nearest open representative is d^2 each cost about m d^2 to keep; opening one of them as a representative
@@ -40,19 +40,17 @@ of the trial. Its physical separation time is the last time any bird of c is wit
 a bird not in c.
 
 Usage:
-    julia --project=. scripts/boids_observer.jl [--sig-p 2] [--sig-v 2] [--pos gap|euclid] [--out boids] kind,param,seed ...
+    julia --project=. experiments/boids.jl [--sig-p 2] [--sig-v 2] [--pos gap|euclid] [--out boids] kind,param,seed ...
         kind = predator (param = crossing offset in flock radii)
              | startle  (param = startle strength)
              | free     (param = steering noise)
 Writes output/<out>/<kind>_<param>_s<seed>.json.
 =#
 
-include(joinpath(@__DIR__, "boids.jl"))
-using JuMP, Gurobi, JSON3, Printf
-
-const ROOT = normpath(joinpath(@__DIR__, ".."))
-ENV["GRB_LICENSE_FILE"] = normpath(joinpath(ROOT, "..", "..", "gurobi.lic"))
-const GRB_ENV = Ref{Gurobi.Env}()
+include(joinpath(@__DIR__, "boids_sim.jl"))
+include(joinpath(@__DIR__, "..", "src", "Grouping.jl"))
+using .Grouping, JSON3, Printf
+const ROOT = Grouping.ROOT
 
 const WINDOW = 1.0
 const STEP = 0.5
@@ -62,26 +60,12 @@ const LAMBDAS = [2.0, 4.0, 8.0, 16.0, 32.0, 64.0]
 const KMAX = 8
 const POS = Ref(:gap)      # position mismatch: :gap (hop distance) or :euclid
 
-function grb()
-    m = direct_model(Gurobi.Optimizer(GRB_ENV[]))
-    set_silent(m)
-    return m
-end
-
 """
 Gap distance: the largest single hop needed to get from bird i to bird j by hopping
 between birds (minimax path). About one bird spacing inside a connected flock, whatever
 its size; the width of the gap across a separation.
 """
-function gap_distance(p)
-    N = size(p, 1)
-    G = [sqrt(sum(abs2, p[i, :] .- p[j, :])) for i in 1:N, j in 1:N]
-    for k in 1:N, i in 1:N, j in 1:N
-        h = max(G[i, k], G[k, j])
-        h < G[i, j] && (G[i, j] = h)
-    end
-    return G
-end
+gap_distance(p) = minimax([sqrt(sum(abs2, p[i, :] .- p[j, :])) for i in axes(p, 1), j in axes(p, 1)])
 
 "Mismatch c_ij over the WINDOW seconds ending at frame f_end (pos = :gap or :euclid)."
 function cost_matrix(P, dt, f_end; sig_p = SIG_P, sig_v = SIG_V, pos = POS[])
@@ -98,38 +82,6 @@ function cost_matrix(P, dt, f_end; sig_p = SIG_P, sig_v = SIG_V, pos = POS[])
         end
     end
     return C ./ nw
-end
-
-"""
-Facility location on C. Give lambda (price per representative) or K (at most K
-representatives). Returns the representatives, each bird's representative, and the mismatch.
-"""
-function facility(C; lambda = nothing, K = nothing)
-    N = size(C, 1)
-    m = grb()
-    @variable(m, y[1:N], Bin)
-    @variable(m, x[1:N, 1:N] >= 0)
-    @constraint(m, [i in 1:N], sum(x[i, :]) == 1)
-    @constraint(m, [i in 1:N, j in 1:N], x[i, j] <= y[j])
-    mismatch = @expression(m, sum(C[i, j] * x[i, j] for i in 1:N, j in 1:N))
-    if lambda !== nothing
-        @objective(m, Min, mismatch + lambda * sum(y))
-    else
-        @constraint(m, sum(y) <= K)
-        @objective(m, Min, mismatch)
-    end
-    optimize!(m)
-    @assert termination_status(m) == MOI.OPTIMAL termination_status(m)
-    reps = findall(>(0.5), value.(y))
-    assign = [reps[argmin(C[i, reps])] for i in 1:N]     # cheapest open representative
-    return (reps = reps, assign = assign, mismatch = sum(C[i, assign[i]] for i in 1:N))
-end
-
-"Groups (1-based bird ids), one per representative, and each bird's group index."
-function groups_of(sol)
-    groups = [findall(==(r), sol.assign) for r in sol.reps]
-    lab = [findfirst(==(sol.assign[i]), sol.reps) for i in eachindex(sol.assign)]
-    return groups, lab
 end
 
 function observe(sim; sig_p = SIG_P, sig_v = SIG_V)
@@ -202,9 +154,6 @@ function run_condition(kind, param, seed; outdir, sig_p = SIG_P, sig_v = SIG_V)
 end
 
 function main(args = ARGS)
-    redirect_stdout(devnull) do
-        GRB_ENV[] = Gurobi.Env(output_flag = 0)
-    end
     sig_p, sig_v, sub, conds = SIG_P, SIG_V, "boids", String[]
     i = 1
     while i <= length(args)

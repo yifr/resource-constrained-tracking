@@ -2,7 +2,7 @@
 Static figures for the tutorial (docs/tutorial/). GIFs are made with ffmpeg; see
 docs/tutorial/make_media.sh.
 
-    python3 scripts/tutorial_figures.py
+    python3 figures/tutorial_figures.py
 
 Writes docs/tutorial/media/{toy_facility,toy_tradeoff,gap_distance}.png and
 yang_structures.mp4 (turned into a GIF by make_media.sh).

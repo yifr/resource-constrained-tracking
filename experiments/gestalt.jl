@@ -10,8 +10,8 @@ same price for every display. Each cue enters only through the cost of a hop bet
 
 and c_ij = g_ij^2, where g_ij is the largest-hop distance (minimax path) over these hops.
 
-Usage: julia --project=. scripts/gestalt.jl
-Writes output/gestalt/displays.json; draw with python3 scripts/gestalt_figures.py.
+Usage: julia --project=. experiments/gestalt.jl
+Writes output/gestalt/displays.json; draw with python3 figures/gestalt_figures.py.
 =#
 include(joinpath(@__DIR__, "..", "src", "Grouping.jl"))
 using .Grouping, JSON3, LinearAlgebra
@@ -48,7 +48,7 @@ function hops(P; feat = nothing, lines = [], regions = [])
 end
 
 function group(P; kw...)
-    sol = facility(minimax(hops(P; kw...)) .^ 2, LAMBDA)
+    sol = facility(minimax(hops(P; kw...)) .^ 2; lambda = LAMBDA)
     return [findfirst(==(g), sol.reps) for g in sol.group]   # group index per item
 end
 
