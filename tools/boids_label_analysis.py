@@ -18,7 +18,7 @@ Also fits the price to the observer's number of groups with the choice rule used
 three-dot task: P(K) proportional to exp(-(D(K) + lambda K) / T), K = 1..8, where D(K) is
 the best mismatch with at most K groups (stored per window).
 
-Writes docs/tutorial/media/boids_human_agreement.png and output/analysis/boids_labels_<name>.json.
+Writes output/figs/boids_human_agreement.png and output/analysis/boids_labels_<name>.json.
 """
 import json
 import os
@@ -39,7 +39,7 @@ from human_targets import INK2  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / "output" / os.environ.get("BOIDS_DIR", "boids")
-FIG = ROOT / "docs" / "tutorial" / "media"
+FIG = ROOT / "output" / "figs"
 warnings.filterwarnings("ignore", module="sklearn")
 RHOS = [1.0, 1.5, 2.0, 3.0, 4.0, 6.0]
 
@@ -167,6 +167,7 @@ def main(path):
         ax.grid(axis="y", color="#e5e5e5", lw=0.8)
         ax.set_ylim(-0.05, 1.02)
     fig.tight_layout()
+    FIG.mkdir(parents=True, exist_ok=True)
     fig.savefig(FIG / "boids_human_agreement.png", dpi=180)
     plt.close(fig)
     print("wrote", FIG / "boids_human_agreement.png", "and", out)

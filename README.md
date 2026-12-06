@@ -24,17 +24,23 @@ docs/tutorial/        long-form tutorial and its media
 
 ## Reproduce
 
-Gurobi needs `Optimization-Methods/gurobi.lic` (two levels above this folder). The Yang et al.
-data go in `data/yang2021/{exp1,exp2}.json` (not in the repository).
+Gurobi needs `Optimization-Methods/gurobi.lic` (two levels above this folder).
+
+The Yang et al. (2021) data are not in this repository. Get them from the authors' code
+release and export them to JSON:
 
 ```
-julia --project=. experiments/yang.jl            # fit + analyses -> output/model, output/analysis
+git clone https://github.com/DrugowitschLab/motion-structure-identification external/motion-structure-identification
+python3 -I tools/export_yang_data.py external/motion-structure-identification data/yang2021
+```
+
+Their trials are stored as Python pickles; the export reads them with an unpickler that only
+allows the numpy classes the files need.
+
+```
+julia --project=. experiments/yang.jl            # -> output/model, output/analysis
 julia --project=. experiments/gestalt.jl         # -> output/gestalt
-python3 figures/human_targets.py
-python3 figures/compare_figures.py output/model/facility/predictions.json facility
-python3 figures/analysis_figures.py yang
-python3 figures/gestalt_figures.py
+zsh figures/make_figures.sh                      # every figure -> docs/tutorial/media
 ```
 
-The report's figures are then in `docs/tutorial/media/` (copy the two `facility_*` figures
-from `output/figs/`), and `report/report.tex` compiles with `latexmk -pdf`.
+The report's figures are copied to `report/figs/`; `report/report.tex` compiles with `latexmk -pdf`.
