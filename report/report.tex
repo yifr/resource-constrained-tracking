@@ -1,0 +1,116 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage[font=small, labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../docs/tutorial/media/}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlist{nosep, leftmargin=1.5em}
+
+% run-in bold headings, as in the milestone
+\newcommand{\heading}[1]{\textbf{#1.}}
+% an image with a panel letter just above its top-left corner: \panel{A}{\includegraphics{...}}
+\newcommand{\panel}[2]{\begin{tabular}[b]{@{}l@{}}\textbf{\small #1}\\[-0.3em]#2\end{tabular}}
+
+\begin{document}
+
+\begin{center}
+    {\Large\bfseries Seeing Groups as an Optimization Problem}\\[4pt]
+    Jonathan Tjandra, Laura Xia, Yoni Friedman \quad$\cdot$\quad 15.C57 Final Project
+\end{center}
+
+%==========================================================================
+\section{Introduction}
+
+When people look at a busy scene, they perceptually group objects that are close together, look alike, or move together (for example, a flock of birds is seen as one flock rather than hundreds of birds). The same scene can usually be described with one group, with every object on its own, or with anything in between, and people settle on one description. One argument for why we group is efficiency: given limited working memory, describing a scene as a few groups, with each object described relative to its group, lets us keep more of the scene in mind. This sets up a trade-off between the number of groups and how well they describe the scene.
+
+We model grouping as a facility-location problem that makes this trade-off explicit. Each object is explained by a representative object, explaining it by a dissimilar representative costs mismatch, and each group has a price $\lambda$. We test the model on a motion-perception experiment in which people reported the structure they saw, use sensitivity analysis to predict which scenes people find difficult, and show that the same optimization, with a more general mismatch, accounts for several classic static grouping displays.
+
+%==========================================================================
+\section{The experiment}
+
+Yang et al.\ \cite{yang2021} showed participants three dots moving around a circle for four seconds. The dots' motions were generated from hidden shared sources, in one of four structures: \textbf{I}ndependent (each dot on its own), \textbf{G}lobal (all three move together), \textbf{C}lustered (a pair plus an independent dot), or \textbf{H}ierarchical (all three share some motion, and a pair shares much more). Every dot has the same average speed, so the structure can only be inferred from which dots move together. In Experiment 1, twelve participants completed 200 trials each, reporting the structure and whether they were confident. In Experiment 2, twelve participants saw scenes morphed in steps from clustered to hierarchical, and chose between C and H.
+
+%==========================================================================
+\section{The model}
+
+\heading{Mismatch}
+Each dot's velocity decays toward zero between frames, so we subtract this predicted part of its motion to obtain the unpredicted part (the innovation $e_{t,i}$ at frame $t$). Dots that share a source receive similar innovations, so we define the mismatch between two dots as
+$c_{ij} = \frac{1}{T}\sum_t (e_{t,i} - e_{t,j})^2$, scaled so that independent dots have $c_{ij}\approx 2$.
+
+\heading{One level of groups}
+With $y_j = 1$ if dot $j$ represents a group and $x_{ij}$ assigning dot $i$ to it, grouping is uncapacitated facility location:
+\begin{equation*}
+    \min_{x,y} \; \sum_{i,j} c_{ij}x_{ij} + \lambda \sum_{j} y_j
+    \quad \text{s.t.} \quad \textstyle\sum_{j} x_{ij} = 1 \;\; \forall i, \qquad x_{ij} \le y_j \;\; \forall i, j, \qquad y \in \{0,1\}^N,\; x \ge 0. \tag{P}
+\end{equation*}
+Every dot belongs to exactly one open group. Because (P) can only partition the dots, it can report I, G or C but never H, which participants chose on 23\% of trials.
+
+\heading{Two levels of groups}
+A hierarchy is a group within a group, so we apply (P) at two levels: each dot is explained through a group representative $j$, and each group through a supergroup representative $k$. With $u_{ijk}=1$ if dot $i$ is explained along $i\to j\to k$, $y_j$ and $w_k$ opening groups and supergroups, and $z_{jk}=1$ placing group $j$ in supergroup $k$:
+\begin{align*}
+    \min \quad & \sum_{i,j,k}\left(c_{ij} + r\,c_{jk}\right)u_{ijk} + \lambda\Big(\sum_j y_j + \sum_k w_k\Big) \tag{P2}\\
+    \text{s.t.} \quad & \textstyle\sum_{j,k} u_{ijk} = 1 \;\;\forall i, \quad u_{ijk} \le z_{jk}, \quad \textstyle\sum_k z_{jk} = y_j, \quad z_{jk} \le w_k \le y_k, \quad z_{kk} \ge w_k, \quad y, w \in\{0,1\},\; u, z \ge 0.
+\end{align*}
+Every dot is explained along an open link, every open group belongs to exactly one supergroup, and each supergroup is anchored on one of its own groups. Mismatch at the second level is discounted by $r<1$, since a supergroup requires a looser coupling than a group, and groups at both levels have the same price $\lambda$. Each structure corresponds to a form of the optimal solution: three supergroups (I), one group (G), or a pair and a single dot in separate supergroups (C) or in the same supergroup (H). With three dots there are only 31 feasible solutions, so we solve (P2) by enumeration. Solving the MILP with Gurobi gives the same structure on all 2,400 trials.
+
+\heading{Read-out}
+Participants are not perfectly consistent, so the model reports structure $s$ with probability $P(s)\propto \exp(-F_s/\tau)$, where $F_s$ is the lowest cost among solutions of type $s$ and $\tau$ sets the amount of choice noise. We fit $\lambda$, $r$ and $\tau$ by maximum likelihood on Experiment 1 only ($\lambda = 0.45$, $r = 0.5$), and use Experiment 2 to test the model's predictions.
+
+\heading{How clear-cut is a scene?}
+For each trial, we use sensitivity analysis to measure how robust the model's percept is. Holding $r$ fixed, the percept remains optimal over an interval of prices around the fitted $\lambda$. We score the trial by the distance from the fitted $\lambda$ to the nearer end of this interval, which is how much the price would have to change before the percept changes. A trial is clear-cut when one structure costs much less than the others, and borderline when two structures have nearly the same cost.
+
+%==========================================================================
+\section{Results}
+
+\begin{figure}[t]
+    \centering
+    \panel{A}{\includegraphics[width=0.6\linewidth]{facility_exp1_confusion.png}}\hfill
+    \panel{B}{\includegraphics[width=0.34\linewidth]{facility_exp2_psychometric.png}}\\[4pt]
+    \panel{C}{\includegraphics[width=0.97\linewidth]{yang_robustness.png}}
+    \caption{\textbf{(A)} Experiment 1: how often each true structure (rows) was reported as each structure. \textbf{(B)} Experiment 2: reports of H as a clustered scene is morphed into a hierarchical one; the model's curve is predicted without refitting. \textbf{(C)} Experiment 1 trials in five equal groups, from borderline (a small change in $\lambda$ flips the model's percept) to clear-cut. Error bars: s.e.\ (B) and 68\% bootstrap intervals (C).}
+    \label{fig:yang}
+\end{figure}
+
+\heading{Choices}
+The model explains participants' choices much better than chance (log-likelihood $-2{,}332$ vs.\ $-3{,}327$). It matches participants' accuracy on independent and clustered scenes (Fig.~\ref{fig:yang}A) and some of their errors (for example, both sometimes report a pair among independent dots). Hierarchical scenes are the hardest for both, but the model mostly reports them as global. The price analysis explains why. In the average H scene, the third dot's mismatch to the pair is 0.53. Relative to G, H reduces mismatch by $(1-r)\times 0.53\approx 0.27$ at the cost of one extra group, so H is preferred only when $\lambda < 0.27$. At that price, however, C is cheaper than H, since one more group removes the remaining $0.27$. As a result, H is not optimal for the average H scene at any $\lambda$ when $r = 0.5$.
+
+\heading{A new experiment}
+Without refitting, the model predicts that reports of H increase along the morph (Fig.~\ref{fig:yang}B). The predicted curve is somewhat too shallow at both ends, but it fits Experiment 2 better than the alternatives we tried, including a version with separate prices for the two levels.
+
+\heading{Hard scenes}
+The model was not fit to confidence or response times, but trials that are borderline for the model are also difficult for participants (Fig.~\ref{fig:yang}C). From the most borderline fifth of trials to the most clear-cut, participants agree with the model on 21\% vs.\ 81\% of trials, report high confidence on 54\% vs.\ 70\%, and respond faster (median 1.79 s vs.\ 1.37 s). The relationship with confidence also holds within participants: it is positive for 32 of 36 participant-by-structure groups.
+
+%==========================================================================
+\section{Beyond motion}
+
+People also group static displays by proximity, by similarity of color or shape, by connecting lines, and by common regions. (P) has no notion of color or shape, but it only sees the scene through the mismatch $c_{ij}$, so each cue can be added to the mismatch. We define the cost of a hop between two items as its length (in units of the smallest spacing), plus 1 if the items differ in color or shape, plus 1 per region outline crossed (with the length halved inside a shared region), and zero if a line joins them. The distance $g_{ij}$ is the smallest possible largest hop on any route from $i$ to $j$ (Floyd--Warshall with $\max$ in place of $+$), and $c_{ij} = g_{ij}^2$. We then solve (P) as before, with $\lambda = 1.5$ for every display.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{gestalt_groups.png}
+    \caption{Classic grouping displays (top) and the groups found by (P) (bottom), with $\lambda = 1.5$ in every display. Each cue enters the model only through the mismatch.}
+    \label{fig:gestalt}
+\end{figure}
+
+An item joins a group when explaining it costs less than $\lambda$, and otherwise forms its own group. In the proximity lattice (Fig.~\ref{fig:gestalt}), neighbors in a row cost $1 < 1.5$ and items in the next row cost $1.7^2 \approx 2.9$, so the model groups rows. In the square grids, a hop to a different color or shape costs $(1+1)^2 = 4$, so the model groups rows of one color and columns of one shape. In the strips, a line or a common region makes the wide gaps cheap, which overrides proximity. Connecting lines depend on the largest-hop distance; with Euclidean distance, adding a line would not change the mismatch. We set the weights by hand, and each display contains a single cue, so these results show that the model can express these principles but do not test it against data. Displays that put cues in conflict, such as the dot lattices of Kubovy and van den Berg \cite{kubovy2008}, would allow the weights to be fit.
+
+%==========================================================================
+\section{Limitations}
+
+The mismatch is computed from each object's own motion over the whole trial, so the model summarizes evidence the observer already has, and grouping does not reduce the cost of perception itself. Grouping may still save resources in what is stored (a few groups carried forward in memory rather than every object) and improve estimates (by pooling noisy objects within a group), and people do track objects better when their motion is structured \cite{bill2020}. A closed-loop model, in which an observer with a limited number of memory slots chooses whether to store groups or individual objects, would test this directly.
+
+\begin{thebibliography}{9}\small
+\setlength{\itemsep}{0pt}
+\bibitem{yang2021} S.~Yang, J.~Bill, J.~Drugowitsch, S.~J.~Gershman. Human visual motion perception shows hallmarks of Bayesian structural inference. \emph{Scientific Reports} 11, 3714 (2021).
+\bibitem{bill2020} J.~Bill, H.~Pailian, S.~J.~Gershman, J.~Drugowitsch. Hierarchical structure is employed by humans during visual motion perception. \emph{PNAS} 117(39), 24581--24589 (2020).
+\bibitem{kubovy2008} M.~Kubovy, M.~van den Berg. The whole is equal to the sum of its parts: a probabilistic model of grouping by proximity and similarity in regular patterns. \emph{Psychological Review} 115(1), 131--154 (2008).
+\end{thebibliography}
+
+\end{document}

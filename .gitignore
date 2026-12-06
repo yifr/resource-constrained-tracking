@@ -1,1 +1,12 @@
 output/
+external/
+archive/output/
+__pycache__/
+.DS_Store
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.synctex.gz
+*.out
+data/yang2021/

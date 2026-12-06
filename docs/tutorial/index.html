@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seeing groups is an optimization problem</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a patient explainer, like a long-read blog post
+   IDEA: the figures are the argument; text walks the reader from one to the next
+   PICTURE: the GIFs and plots themselves, set wide with captions under them
+   COLOUR and TYPE: white page, near-black ink, the figures' blue as the one accent; Newsreader body, Inter headings
+   LAYOUT: one 700px reading column, figures allowed to run to 900px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141414);--ink:light-dark(#1b1b1b,#ececec);--mute:light-dark(#5f5f5f,#a8a8a8);--acc:light-dark(#1f6fd1,#7db3f5);--rule:light-dark(#e6e6e6,#2c2c2c);--panel:light-dark(#f6f7f9,#1d1f22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:19px/1.65 "Newsreader",Georgia,serif;overflow-x:clip}
+main{max-width:700px;margin:0 auto;padding:clamp(28px,6vw,72px) max(5vw,18px) 80px}
+h1,h2,h3{font-family:"Inter",system-ui,sans-serif;line-height:1.12;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(34px,6vw,48px);margin:0 0 .4em}
+h1+p em{font-size:21px;color:var(--mute)}
+h2{font-size:30px;margin:2.2em 0 .6em}
+h3{font-size:22px;margin:1.8em 0 .4em}
+hr{border:0;border-top:1px solid var(--rule);margin:2.5em 0}
+a{color:var(--acc)}
+blockquote{margin:1.3em 0;padding:.6em 1.1em;background:var(--panel);border-radius:6px;font-size:18px}
+blockquote p{margin:.3em 0}
+figure{margin:2em 0;width:min(900px,90vw);position:relative;left:50%;transform:translateX(-50%)}
+figure img{display:block;max-width:100%;margin:0 auto;border-radius:4px;background:#fff}
+figcaption{max-width:700px;margin:.7em auto 0;font-size:16px;line-height:1.5;color:var(--mute)}
+table{border-collapse:collapse;margin:1.2em 0;font:16px/1.4 "Inter",system-ui,sans-serif;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600}
+code{font-size:.85em;overflow-wrap:anywhere}
+.math.display{display:block;overflow-x:auto;overflow-y:hidden;margin:1.2em 0}
+ul,ol{padding-left:1.3em}li{margin:.3em 0}
+@media(max-width:600px){body{font-size:17px}table{font-size:13px}}
+</style>
+<script>window.MathJax = {tex: {tags: "none"}, chtml: {displayAlign: "center"}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script></head>
+<body><main>
+<h1 id="seeing-groups-is-an-optimization-problem">Seeing groups is an optimization problem</h1>
+<p><em>How a textbook operations-research model explains what people see in three moving dots and in a flock of birds, what its dual variables mean, and where it fails the same way people do.</em></p>
+<hr />
+<h2 id="the-puzzle">The puzzle</h2>
+<p>Watch a flock of starlings and you don’t see five hundred birds. You see <em>a flock</em>, and maybe a few stragglers peeling off. Watch three dots drift around a circle and within a few seconds you’ll say “those two are moving together, that one’s doing its own thing.”</p>
+<p>You can’t do this for free. Attention and working memory are limited: people keep track of only a handful of independently moving things at once. Grouping is how you get around that limit. Instead of tracking every object, you track a few <em>groups</em> and describe each object relative to its group.</p>
+<p>That gives a trade-off:</p>
+<ul>
+<li><strong>Fewer groups</strong> are cheaper to keep in mind.</li>
+<li><strong>More groups</strong> describe the scene more accurately.</li>
+</ul>
+<p>A trade-off like that is an optimization problem. This post:</p>
+<ol type="1">
+<li>writes it down as a classic integer program;</li>
+<li>reads off what its <em>dual</em> and its <em>sensitivity analysis</em> say about perception;</li>
+<li>tests it on human data from a motion-perception experiment;</li>
+<li>uses it to predict when people should see a flock split apart.</li>
+</ol>
+<hr />
+<h2 id="part-1-the-model">Part 1: The model</h2>
+<h3 id="every-object-needs-an-explanation">Every object needs an explanation</h3>
+<p>Here is the idea in one sentence:</p>
+<blockquote>
+<p>Every object must be explained by some group, each group costs something to keep, and explaining an object by a group it doesn’t really belong to costs something too.</p>
+</blockquote>
+<p>To make that concrete, each group is <em>anchored</em> on one of the objects, its <strong>representative</strong>. Every other object is explained by pointing to a representative. If the object moves like its representative, the explanation is cheap. If it doesn’t, the explanation is expensive.</p>
+<p>Write <span class="math inline">\(c_{ij} \ge 0\)</span> for the <strong>mismatch</strong> between object <span class="math inline">\(i\)</span> and object <span class="math inline">\(j\)</span>: how badly <span class="math inline">\(j\)</span>’s behavior describes <span class="math inline">\(i\)</span>’s, with <span class="math inline">\(c_{ii} = 0\)</span>. The decisions are:</p>
+<ul>
+<li><span class="math inline">\(y_j \in \{0,1\}\)</span>: is object <span class="math inline">\(j\)</span> open as a representative (the anchor of a group)?</li>
+<li><span class="math inline">\(x_{ij} \in [0,1]\)</span>: is object <span class="math inline">\(i\)</span> explained by representative <span class="math inline">\(j\)</span>?</li>
+</ul>
+<p>The model solves</p>
+<p><span class="math display">\[
+\begin{aligned}
+\min_{x,\,y}\quad &amp; \underbrace{\sum_{i}\sum_{j} c_{ij}\,x_{ij}}_{\text{mismatch}} \;+\; \underbrace{\lambda \sum_j y_j}_{\text{price of the groups}} \\
+\text{s.t.}\quad &amp; \textstyle\sum_j x_{ij} = 1 \quad \forall i \\
+&amp; x_{ij} \le y_j \quad \forall i, j \\
+&amp; y_j \in \{0,1\},\quad x_{ij} \ge 0 .
+\end{aligned}
+\tag{P}
+\]</span></p>
+<ul>
+<li>The first constraint says <strong>every object is explained</strong>.</li>
+<li>The second says <strong>only by an open representative</strong>.</li>
+</ul>
+<p>The number <span class="math inline">\(\lambda\)</span> is the <strong>price of a group</strong>: how much mismatch one group is worth. It is the model’s only knob.</p>
+<p>Operations researchers will recognize (P) as <strong>uncapacitated facility location</strong>. You choose which warehouses to open (each has a fixed cost) and which warehouse serves each customer (shipping cost depends on distance). Here the warehouses are groups, the customers are objects, and the shipping cost is mismatch.</p>
+<p>Two remarks:</p>
+<ul>
+<li><strong>Only <span class="math inline">\(y\)</span> needs to be integer.</strong> Once you know which representatives are open, every object simply picks its cheapest one. So some optimal solution always has <span class="math inline">\(x_{ij} \in \{0,1\}\)</span>, and <span class="math inline">\(x\)</span> can be continuous.</li>
+<li><strong>It is fast in practice.</strong> For 50 birds (50 binaries, 2,500 continuous variables), Gurobi solves (P) to proven optimality in about 15 milliseconds.</li>
+</ul>
+<figure><img src="media/toy_facility.png" alt="Three panels showing the same 14 dots grouped three ways. At λ = 1.5 there are 5 groups, including two lone dots with their own groups. At λ = 8 there are 3 groups that match the three visible clusters. At λ = 25 there are 2 groups, with the top cluster merged into the right one." / loading="lazy"><figcaption>The same 14 dots solved at three prices, using squared distance as the mismatch. Ringed dots are representatives; lines show which representative explains each dot. Cheap groups (left): stray dots get their own group. A moderate price (middle): the three clusters you probably see. Expensive groups (right): two clusters merge and the model accepts the long, costly lines.</figcaption></figure>
+<h3 id="a-price-or-a-budget">A price or a budget?</h3>
+<p>There are two natural ways to say “memory is limited”:</p>
+<ul>
+<li>a <strong>budget</strong>: you can keep at most <span class="math inline">\(K\)</span> groups;</li>
+<li>a <strong>price</strong>: every group costs <span class="math inline">\(\lambda\)</span>, and you pay as you go.</li>
+</ul>
+<p>Our model (P) uses a price. To compare the two, write <span class="math inline">\(D(K)\)</span> for the best mismatch achievable with at most <span class="math inline">\(K\)</span> groups. That is (P) without the price term, plus the constraint <span class="math inline">\(\sum_j y_j \le K\)</span>. For every count <span class="math inline">\(K\)</span>, the cheapest way to use exactly that many groups costs <span class="math inline">\(D(K) + \lambda K\)</span>, so a priced observer simply picks the count that minimizes it:</p>
+<p><span class="math display">\[
+K^\star(\lambda) \;=\; \arg\min_{K}\ \bigl[\,D(K) + \lambda K\,\bigr].
+\]</span></p>
+<figure><img src="media/toy_tradeoff.png" alt="Line chart of cost against number of groups K. A dashed line, mismatch only, falls steeply from K = 1 to K = 3 and then flattens. Three solid lines add λK for λ = 1.5, 8 and 25; their minima are at K = 5, 3 and 2 respectively." / loading="lazy"><figcaption>Cost against number of groups for the 14 dots above. The dashed curve is the best possible mismatch with <span class="math inline">\(K\)</span> groups, <span class="math inline">\(D(K)\)</span>. Each solid curve adds the price of the groups; the circled minimum is the count the model picks. Raising the price tilts the curves up and moves the minimum left.</figcaption></figure>
+<p><strong>Sensitivity analysis: how robust is a percept?</strong> This is the same question as asking how far a cost coefficient in an LP can move before the optimal basis changes. Here the coefficient is <span class="math inline">\(\lambda\)</span>. A count <span class="math inline">\(K\)</span> stays optimal for a whole <em>interval</em> of prices:</p>
+<p><span class="math display">\[
+\max_{r &gt; K} \frac{D(K) - D(r)}{r - K} \;\le\; \lambda \;\le\; \min_{r &lt; K} \frac{D(r) - D(K)}{K - r}.
+\]</span></p>
+<ul>
+<li><strong>The left end</strong> is the largest saving per extra group you could still get by adding groups. Below it, adding groups pays.</li>
+<li><strong>The right end</strong> is the smallest extra mismatch per group you’d pay by removing groups. Above it, removing groups pays.</li>
+</ul>
+<p>In the toy example, 3 groups is optimal for every <span class="math inline">\(\lambda\)</span> between about 3 and 20. That’s a robust percept: it barely depends on how much the observer values memory. A narrow interval means an ambiguous scene, where a small change in attention or effort should flip what you see. In Part 2 we test exactly this against people’s confidence.</p>
+<p><strong>A price can’t produce every count a budget can.</strong> Picture the points <span class="math inline">\((K, D(K))\)</span>. Minimizing <span class="math inline">\(D(K) + \lambda K\)</span> means sliding a line of slope <span class="math inline">\(-\lambda\)</span> up from below until it touches a point. That line can only ever touch points on the <em>lower convex hull</em>. If some <span class="math inline">\(D(K)\)</span> sits above the hull (adding the <span class="math inline">\(K\)</span>-th group helps less than adding the next one), no price selects it, even though a budget of exactly <span class="math inline">\(K\)</span> would. In our flock simulations this happens in <strong>9% of moments</strong> (104 of 1,196): some count between 2 and 7 is reachable with a budget but not with any price. That makes it a possible experimental test of whether memory behaves like a price or like a budget.</p>
+<h3 id="what-does-each-object-cost-the-lp-dual">What does each object cost? (the LP dual)</h3>
+<p>Relax <span class="math inline">\(y_j \in \{0,1\}\)</span> to <span class="math inline">\(0 \le y_j \le 1\)</span> and take the dual of the resulting linear program. With a multiplier <span class="math inline">\(\alpha_i\)</span> on “object <span class="math inline">\(i\)</span> is explained”, it becomes:</p>
+<p><span class="math display">\[
+\begin{aligned}
+\max_{\alpha}\quad &amp; \sum_i \alpha_i \\
+\text{s.t.}\quad &amp; \sum_i \max\bigl(0,\ \alpha_i - c_{ij}\bigr) \;\le\; \lambda \qquad \forall j .
+\end{aligned}
+\tag{D}
+\]</span></p>
+<p>There is one constraint for every candidate representative <span class="math inline">\(j\)</span>. This has a lovely reading.</p>
+<ul>
+<li><strong><span class="math inline">\(\alpha_i\)</span> is what it costs to explain object <span class="math inline">\(i\)</span></strong>, its <em>dual price</em>.</li>
+<li>If <span class="math inline">\(i\)</span> were explained by <span class="math inline">\(j\)</span> instead, it would save <span class="math inline">\(\alpha_i - c_{ij}\)</span>, which it would be willing to put toward opening <span class="math inline">\(j\)</span>.</li>
+<li><strong>A new group opens when the objects it would serve can jointly pay for it.</strong> The total savings reach <span class="math inline">\(\lambda\)</span>.</li>
+<li>By complementary slackness, an object that is alone in its group pays the whole price: <span class="math inline">\(\alpha_i = \lambda\)</span>.</li>
+</ul>
+<p><strong>This is where the size effect comes from.</strong> Suppose <span class="math inline">\(m\)</span> objects are each about <span class="math inline">\(d\)</span> away from the representative that explains them now, and close to each other. Opening a group among them saves each one about <span class="math inline">\(d\)</span>, so the dual constraint fails, and a new group opens, roughly when</p>
+<p><span class="math display">\[
+m \cdot d \;&gt;\; \lambda .
+\]</span></p>
+<p><strong>A bigger splinter is worth separating at a smaller distance.</strong> A lone object has to be <span class="math inline">\(m\)</span> times farther away than a cluster of <span class="math inline">\(m\)</span> before it earns its own group. That is the model’s main prediction, and we’ll see it in flocks.</p>
+<p>For these problems the LP relaxation is almost always already integral (Part 3). So these dual prices describe the actual grouping, not just an approximation of it.</p>
+<hr />
+<h2 id="part-2-three-dots-on-a-circle">Part 2: Three dots on a circle</h2>
+<h3 id="the-experiment">The experiment</h3>
+<p>Yang, Bill, Drugowitsch and Gershman (2021) showed people three colored dots moving around a circle for 4 seconds. The dots’ motions were built from hidden shared sources, in one of four <strong>structures</strong>:</p>
+<figure><img src="media/yang_structures.gif" alt="Animation of four scenes, each with three colored dots moving around a circle. Lines between dots show how their motions are coupled. Independent has no lines. Global has three equal thick lines. Clustered has one thick line between two dots. Hierarchical has one thick line between two dots and thin lines from both of them to the third." / loading="lazy"><figcaption>One real trial of each structure. Lines show how the dots’ motions were generated (participants never see them): a thick line means two dots share most of their motion, a thin line a weaker shared part. Paired dots don’t have to be near each other: grouping here is entirely by motion.</figcaption></figure>
+<ul>
+<li><strong>I, independent:</strong> each dot wanders on its own.</li>
+<li><strong>G, global:</strong> all three move almost rigidly together.</li>
+<li><strong>C, clustered:</strong> two dots move as a pair; the third is independent.</li>
+<li><strong>H, hierarchical:</strong> all three drift together, <em>and</em> two are locked even more tightly. Think of a pair of birds inside a flock.</li>
+</ul>
+<p>After each trial, participants clicked one of four icons (I, G, C or H). Twelve people each did 200 trials. A second experiment morphed C into H, adding more and more shared motion between the pair and the third dot, and asked only “C or H?”. Every dot has the same average speed in every condition. <strong>The only information is in which dots move together.</strong></p>
+<p><strong>The question:</strong> can a model that only trades groups against mismatch reproduce how often people get each structure right, which structures they confuse, and how their answers shift along the morph <em>without being refit</em>?</p>
+<h3 id="mismatch-for-dots">Mismatch for dots</h3>
+<p>At every frame, each dot’s velocity changes a little. Part of the change is predictable (velocities drift back toward zero); the rest is a random “kick” from the hidden sources. Dots that share a source get <em>the same kicks</em>. With <span class="math inline">\(e_{t,i}\)</span> the kick to dot <span class="math inline">\(i\)</span> at frame <span class="math inline">\(t\)</span> (its <em>innovation</em>),</p>
+<p><span class="math display">\[
+c_{ij} \;=\; \frac{1}{T}\sum_{t=1}^{T} \bigl(e_{t,i} - e_{t,j}\bigr)^2 ,
+\]</span></p>
+<p>scaled so that independent dots have <span class="math inline">\(c_{ij} \approx 2\)</span>. Dots that move as one have <span class="math inline">\(c_{ij} \approx 0\)</span>.</p>
+<h3 id="one-level-of-groups-isnt-enough">One level of groups isn’t enough</h3>
+<p>On three dots, (P) can report “three separate dots” (I), “one group” (G), or “a pair plus a loner” (C). It can never report H. H isn’t a <em>partition</em> of the dots. It’s a <em>hierarchy</em>: a group (the pair) nested inside a bigger group (everything). A flat model fit to people’s choices does far <em>worse than guessing</em>: it gives almost zero probability to the 23% of trials where people answered H (log-likelihood −16,531, vs. −3,327 for uniform guessing).</p>
+<h3 id="two-levels-of-groups">Two levels of groups</h3>
+<p>Stack the same idea twice:</p>
+<ul>
+<li>each dot is explained through a <strong>group</strong> representative <span class="math inline">\(j\)</span>;</li>
+<li>each group is explained through a <strong>supergroup</strong> representative <span class="math inline">\(k\)</span>;</li>
+<li>every group costs the same price <span class="math inline">\(\lambda\)</span>, at either level.</li>
+</ul>
+<p>Level-2 mismatch is discounted by a factor <span class="math inline">\(r &lt; 1\)</span>, because a supergroup asks for looser coupling than a group. Writing <span class="math inline">\(u_{ijk}=1\)</span> when dot <span class="math inline">\(i\)</span> is explained along the path <span class="math inline">\(i \to j \to k\)</span> (dot, group, supergroup):</p>
+<p><span class="math display">\[
+\begin{aligned}
+\min\quad &amp; \sum_{i,j,k} \bigl(c_{ij} + r\,c_{jk}\bigr)\,u_{ijk} \;+\; \lambda \Bigl(\sum_j y_j \;+\; \sum_k w_k\Bigr) \\
+\text{s.t.}\quad &amp; \textstyle\sum_{j,k} u_{ijk} = 1 \\
+&amp; u_{ijk} \le z_{jk} \\
+&amp; \textstyle\sum_k z_{jk} = y_j \\
+&amp; z_{jk} \le w_k,\quad w_k \le y_k,\quad z_{kk} \ge w_k \\
+&amp; y, w \in \{0,1\},\quad u, z \ge 0 .
+\end{aligned}
+\tag{P2}
+\]</span></p>
+<p>Here <span class="math inline">\(y_j = 1\)</span> opens a group anchored on dot <span class="math inline">\(j\)</span>, <span class="math inline">\(w_k = 1\)</span> opens a supergroup anchored on group <span class="math inline">\(k\)</span>, and <span class="math inline">\(z_{jk} = 1\)</span> puts group <span class="math inline">\(j\)</span> inside supergroup <span class="math inline">\(k\)</span>. In order, the constraints say:</p>
+<ol type="1">
+<li>every dot is explained;</li>
+<li>only along an open group-to-supergroup link;</li>
+<li>every open group sits in exactly one supergroup;</li>
+<li>supergroups are anchored on open groups, and contain their own anchor.</li>
+</ol>
+<p>This is a <strong>two-level (hierarchical) facility location</strong> problem. The four structures are four shapes its optimal solution can take:</p>
+<table>
+<thead>
+<tr class="header">
+<th>optimal solution</th>
+<th>structure reported</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>three supergroups (nothing shared)</td>
+<td>I</td>
+</tr>
+<tr class="even">
+<td>one group containing everything</td>
+<td>G</td>
+</tr>
+<tr class="odd">
+<td>a pair and a loner, in separate supergroups</td>
+<td>C</td>
+</tr>
+<tr class="even">
+<td>a pair and a loner, in the same supergroup</td>
+<td>H</td>
+</tr>
+</tbody>
+</table>
+<p>Flat facility location is the special case where supergroup links cost as much as joining the group outright (<span class="math inline">\(r\)</span> large).</p>
+<p>With three dots there are only 31 possible configurations, so we solve by listing them all. As a check, we solved (P2) with Gurobi on all 2,400 trials. It picked the same structure every time, and the optimal costs matched to within the solver’s optimality tolerance.</p>
+<p><strong>From costs to choices.</strong> People aren’t perfectly consistent: they gave the same answer on only 65% of scenes they saw twice. So the model chooses structure <span class="math inline">\(s\)</span> with probability</p>
+<p><span class="math display">\[
+P(s) \;\propto\; \exp\!\bigl(-F_s / T\bigr),
+\]</span></p>
+<p>where <span class="math inline">\(F_s\)</span> is the optimal cost among solutions of type <span class="math inline">\(s\)</span> and <span class="math inline">\(T\)</span> sets how noisy the choice is. The three parameters (<span class="math inline">\(\lambda\)</span>, <span class="math inline">\(r\)</span>, <span class="math inline">\(T\)</span>) were fit by maximum likelihood to Experiment 1 only. The fitted values are <span class="math inline">\(\lambda = 0.45\)</span> and <span class="math inline">\(r = 0.5\)</span>.</p>
+<p><em>Why one price?</em> We first gave groups and supergroups separate prices. That fit Experiment 1 only 2.7 log-likelihood units better and predicted Experiment 2 <em>worse</em>. The simpler model is the better one.</p>
+<h3 id="result-1-accuracy-and-confusions">Result 1: accuracy and confusions</h3>
+<figure><img src="media/facility_exp1_confusion.png" alt="Two 4 by 4 heat maps side by side, rows are the true structure and columns the reported structure. Participants on the left: diagonal 0.71, 0.83, 0.64, 0.43. Model on the right: diagonal 0.65, 0.66, 0.65, 0.30. The largest off-diagonal entry for the model is H reported as G, 0.48; for participants it is H reported as C, 0.29." / loading="lazy"><figcaption>Each row is one true structure; the row shows how often it was reported as each of the four (rows sum to 1). A perfect observer would have 1s on the diagonal. Left: people. Right: the model.</figcaption></figure>
+<p><strong>If the model is right</strong>, you’d expect the same diagonal (accuracy per structure) and the same pattern off the diagonal (the same mistakes).</p>
+<p><strong>What it shows:</strong></p>
+<ul>
+<li><strong>I and C are captured well:</strong> 65% vs. 71% for people on independent scenes, 65% vs. 64% on clustered ones.</li>
+<li><strong>Some characteristic mistakes are reproduced.</strong> People sometimes see a pair in independent dots (I→C, 17%); so does the model (25%). By chance, two independent dots sometimes move alike for a few seconds.</li>
+<li><strong>H is the hardest structure for both</strong> (people 43%, model 30%).</li>
+<li><strong>But they fail differently.</strong> The model mostly calls H scenes “global” (48% vs. 22% for people). People split their errors between G and C.</li>
+</ul>
+<p>Overall the model explains people’s choices much better than chance (log-likelihood −2,332 vs. −3,327). It also beats our earlier model, a sparse decomposition of the motion covariance (−2,455), with just one more parameter.</p>
+<h3 id="result-2-predicting-a-new-experiment">Result 2: predicting a new experiment</h3>
+<figure><img src="media/facility_exp2_psychometric.png" alt="Line chart of the probability of reporting hierarchical against the global share of the shared motion, from 0 (pure C) to 0.75 (the H of Experiment 1). Participants, with error bars, are flat at about 0.32 up to 0.35 and then rise to 0.70. The model, dashed, rises steadily from 0.23 to 0.61." / loading="lazy"><figcaption>Experiment 2. Going right, the third dot shares more of its motion with the pair, morphing a clustered scene into a hierarchical one. The model’s curve is a prediction: no parameters were refit.</figcaption></figure>
+<p><strong>If the model is right</strong>, both curves should rise, since more shared motion means more evidence for a supergroup.</p>
+<p><strong>What it shows:</strong> the model predicts the rise and gets the middle right. It’s too shallow at both ends: it says H too rarely for pure C scenes (0.23 vs. 0.32) and for full H scenes (0.61 vs. 0.70). Still, this prediction (log-likelihood −754) is the best of every model we tried, including the earlier sparse model (−757) and the two-price version (−761).</p>
+<h3 id="sensitivity-analysis-are-the-parameters-pinned-down">Sensitivity analysis: are the parameters pinned down?</h3>
+<figure><img src="media/yang_surface.png" alt="Heat map of Experiment 1 log-likelihood over the price per group λ (x) and the discount on supergroup mismatch r (y). A single bright peak sits at λ = 0.45, r = 0.5, inside a small contour 20 log-likelihood units below the best; the fit falls off steeply in every direction." / loading="lazy"><figcaption>How well each combination of the two parameters explains people’s choices (0 = best). The white contour marks fits within 20 log-likelihood units of the best; the ring marks the fitted values.</figcaption></figure>
+<p><strong>The question:</strong> is the fit a fluke of one parameter setting, or is it well determined?</p>
+<p><strong>What it shows:</strong></p>
+<ul>
+<li><strong>The fit is well determined.</strong> It has one peak, and the good region is small: <span class="math inline">\(\lambda \approx 0.38\)</span>–<span class="math inline">\(0.53\)</span>, <span class="math inline">\(r \approx 0.45\)</span>–<span class="math inline">\(0.65\)</span>.</li>
+<li><strong>Both ingredients are needed.</strong> Free groups (<span class="math inline">\(\lambda = 0\)</span>) lose 669 log-likelihood units. Supergroups that ask for as tight a coupling as groups (<span class="math inline">\(r = 1\)</span>) lose 188.</li>
+<li><strong>People’s hierarchies are real but loose:</strong> a supergroup link costs about half as much mismatch as group membership.</li>
+</ul>
+<h3 id="why-does-the-model-call-hierarchy-global-a-price-map">Why does the model call hierarchy “global”? (a price map)</h3>
+<p>Take the <em>average</em> scene of each true structure and ask which structure is optimal at each combination of parameters:</p>
+<figure><img src="media/yang_pricemap.png" alt="Four panels, one per true structure, each a map over the price λ (x) and the supergroup discount r (y), colored by which structure is optimal for the average scene of that type. Average independent scene: independent at low prices, global at high prices. Average global scene: global everywhere. Average clustered scene: clustered over most of the map, hierarchical when r is small. Average hierarchical scene: hierarchical only in a narrow wedge with r below 0.5 and λ below about 0.5; global at the fitted parameters." / loading="lazy"><figcaption>Each panel is a phase diagram for one kind of scene: color shows which structure the model would report. The white dot is the fitted parameters.</figcaption></figure>
+<p>At the fitted parameters, the average I, G and C scenes land in the correct region. <strong>The average H scene does not</strong>: it lands just inside “global”. Hierarchy is optimal only in a narrow wedge that needs looser supergroups than the data support overall.</p>
+<p>The numbers show why. In the average H scene, the pair’s mismatch is 0.03, and the third dot’s mismatch to the pair is 0.53.</p>
+<ul>
+<li><strong>G</strong> puts everything in one group: one group plus one supergroup, <span class="math inline">\(2\lambda\)</span>. The third dot pays its full mismatch, 0.53.</li>
+<li><strong>H</strong> gives the third dot its own group inside the shared supergroup: <span class="math inline">\(3\lambda\)</span>. Its mismatch is discounted to <span class="math inline">\(r \times 0.53 \approx 0.27\)</span>.</li>
+<li><strong>C</strong> separates the third dot completely: <span class="math inline">\(4\lambda\)</span>, but no level-2 mismatch at all.</li>
+</ul>
+<p>H saves about 0.27 over G but pays one extra <span class="math inline">\(\lambda\)</span>, so it needs <span class="math inline">\(\lambda &lt; 0.27\)</span>. At such low prices, though, C is cheaper still: it pays one more <span class="math inline">\(\lambda\)</span> to remove the remaining 0.27. So at <span class="math inline">\(r = 0.5\)</span>, H is never optimal for the <em>average</em> H scene. The model’s single best answer is H only on individual scenes where chance makes the pair especially tight or the third dot especially coupled. At the fitted parameters that never happens on any trial; all of its H reports come from choice noise.</p>
+<p><strong>This is the model’s main failure, and the sensitivity analysis explains it without simulating any noise.</strong> A hierarchy sits between two cheaper explanations: one more group (C) or one fewer (G). It only wins in a sliver of parameter space.</p>
+<h3 id="does-the-model-know-when-a-scene-is-ambiguous">Does the model know when a scene is ambiguous?</h3>
+<p>Sensitivity analysis gives every trial a natural score for <strong>how clear-cut the scene is</strong>. Ask: if this observer cared a little more or a little less about memory, would the model’s answer change? On some trials you could move the price a lot and the answer would stay the same. On others, a tiny nudge flips it. It’s like a margin of victory: a landslide vs. a close race. Formally, it’s how far <span class="math inline">\(\lambda\)</span> can move before the percept changes.</p>
+<p>If people’s percepts work like the model’s, clear-cut scenes should be the ones people agree with the model on, feel confident about, and answer quickly. The model was never fit to confidence or response time.</p>
+<figure><img src="media/yang_robustness.png" alt="Three line charts against how clear-cut the scene is for the model, from borderline to clear-cut, in five equal groups of trials. Left: the probability that the person reports the model’s percept rises from 0.21 to 0.81. Middle: the probability of high confidence rises from 0.54 to 0.70. Right: median response time falls from 1.79 s to 1.37 s." / loading="lazy"><figcaption>The 2,400 trials sorted into five equal groups, from borderline (a small change in <span class="math inline">\(\lambda\)</span> would flip the model’s answer) to clear-cut (it would take a large change). Bars: 68% bootstrap intervals.</figcaption></figure>
+<p><strong>What it shows:</strong></p>
+<ul>
+<li><strong>Agreement:</strong> people report the model’s percept on 21% of the most borderline trials and 81% of the most clear-cut.</li>
+<li><strong>Confidence:</strong> high-confidence reports rise from 54% to 70%.</li>
+<li><strong>Speed:</strong> median response time falls from 1.79 s to 1.37 s.</li>
+<li><strong>It isn’t a side effect of which structure is shown or who is responding.</strong> The pattern holds within each structure the model reports. Within each participant and structure, the link with confidence is positive in 32 of 36 cases.</li>
+</ul>
+<p>So the price interval from Part 1 isn’t just a bookkeeping device. When the model’s answer is a close call, people find the scene hard too.</p>
+<hr />
+<h2 id="part-3-when-does-a-flock-split">Part 3: When does a flock split?</h2>
+<h3 id="the-question">The question</h3>
+<p>Flocks of starlings, schools of fish, and simulated “boids” all do the same thing: a flock is one object until, suddenly, it isn’t. A predator cuts through, or one bird startles, and pieces break off.</p>
+<p>We call each piece a <strong>splinter</strong>: a set of birds that ends up cut off from the main flock, with no chain of nearby birds linking it back. A startled bird that flies off and stays off is a splinter of size 1. A predator that slices 11 birds off the side makes a splinter of size 11.</p>
+<p><strong>The question:</strong> once a splinter has broken away, does an observer see it as its own group? And does that depend on how big it is?</p>
+<p><strong>The prediction</strong>, from <span class="math inline">\(m \cdot d &gt; \lambda\)</span>: <strong>big splinters should be seen as separate even when groups are expensive. Lone birds should be absorbed back into the flock unless groups are cheap.</strong></p>
+<h3 id="the-setup">The setup</h3>
+<p>We simulated 50-bird flocks with the classic boids rules (align with neighbors, stay close, don’t collide) in three kinds of scenes:</p>
+<ul>
+<li>a <strong>predator</strong> flies through;</li>
+<li>one bird is <strong>startled</strong> and darts away;</li>
+<li>the birds fly with a lot of random steering (<strong>free</strong> flight).</li>
+</ul>
+<p>That gave 52 runs and 87 splinters: 31 lone birds, 21 small groups (2–9 birds), and 35 large ones (10 or more).</p>
+<p>Every half second, the observer looks at the last second of motion and solves (P) on all 50 birds. The mismatch combines how far apart two birds are and how differently they move:</p>
+<p><span class="math display">\[
+c_{ij} \;=\; \frac{1}{|W|}\sum_{t \in W}\left[\frac{g_{ij}(t)^2}{\sigma_p^2} + \frac{\lVert v_i(t) - v_j(t)\rVert^2}{\sigma_v^2}\right],
+\]</span></p>
+<p>with <span class="math inline">\(W\)</span> the last second of frames, <span class="math inline">\(v\)</span> velocities, and scales <span class="math inline">\(\sigma_p = \sigma_v = 2\)</span>. The position term <span class="math inline">\(g_{ij}\)</span> needs explaining.</p>
+<figure><img src="media/boids_split.gif" alt="Animation with two panels of a 50-bird flock. Left: birds colored by the group they end up in. Right: the model’s perceived groups, drawn as shaded regions with an arrow for each group’s average motion. A predator, marked with an x, passes through, and the flock breaks into three groups; the perceived groups split along with it." / loading="lazy"><figcaption>A predator (×) passes through a flock. Left: birds colored by the group they end up in (known only after the fact). Right: the model’s perceived groups at each moment, drawn as shaded regions with an arrow for each group’s average motion.</figcaption></figure>
+<h3 id="a-lesson-about-what-close-means">A lesson about what “close” means</h3>
+<p>Our first version measured position mismatch as straight-line distance. It kept <strong>cutting perfectly continuous flocks in half</strong>, even with no gap anywhere.</p>
+<p>The reason: explaining a long flock with one representative makes every bird at the far ends “far away”, and with enough birds that adds up to more than the price of a second group. It has nothing to do with the flock splitting; it’s just big.</p>
+<p>You see one flock because there’s <em>no gap</em>: you can hop from bird to bird without a big jump. So we use exactly that, the largest single hop you’d need to get from <span class="math inline">\(i\)</span> to <span class="math inline">\(j\)</span> by hopping between birds:</p>
+<p><span class="math display">\[
+g_{ij} \;=\; \min_{\text{paths } i = k_0, k_1, \dots, k_m = j}\ \ \max_{\ell}\ \bigl\lVert p_{k_\ell} - p_{k_{\ell+1}} \bigr\rVert .
+\]</span></p>
+<p>This is the <em>minimax path</em> distance. It equals the longest edge on the path between <span class="math inline">\(i\)</span> and <span class="math inline">\(j\)</span> in a minimum spanning tree, and a Floyd–Warshall pass with “max” in place of “+” computes it.</p>
+<figure><img src="media/gap_distance.png" alt="Two panels of the same stretched flock plus a small detached splinter, colored by distance to a representative bird in the middle of the flock. With straight-line distance, birds at the ends of the flock look as far away as the detached splinter. With largest-hop distance, the whole flock is uniformly close and only the splinter is far." / loading="lazy"><figcaption>The same birds, colored by distance to the ringed representative. Straight-line distance (left) makes the ends of the flock look as far as the detached splinter. Largest-hop distance (right) makes the whole connected flock close and only the splinter far.</figcaption></figure>
+<p>With straight-line distance, 87% of moments cut a connected flock into two sizeable groups (at <span class="math inline">\(\lambda = 32\)</span>); with hop distance, 3%. The optimization didn’t need an extra rule. It needed the right notion of similarity.</p>
+<h3 id="formulation-matters-strong-vs.-weak">Formulation matters: strong vs. weak</h3>
+<p>There are two textbook ways to write “only open representatives can explain”:</p>
+<ul>
+<li><strong>strong:</strong> <span class="math inline">\(x_{ij} \le y_j\)</span> for every pair (<span class="math inline">\(N^2\)</span> constraints);</li>
+<li><strong>weak:</strong> <span class="math inline">\(\sum_i x_{ij} \le N\,y_j\)</span> (<span class="math inline">\(N\)</span> constraints).</li>
+</ul>
+<p>Both give the same integer solutions, but their LP relaxations differ enormously. We solved 897 flock problems (13 runs, every window, three prices) both ways:</p>
+<table style="width:100%;">
+<colgroup>
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+<col style="width: 14%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>price λ</th>
+<th>strong LP already integral</th>
+<th>strong LP gap</th>
+<th>weak LP gap</th>
+<th>MILP time, strong</th>
+<th>MILP time, weak</th>
+<th>branch-and-bound nodes, weak</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>2</td>
+<td>94%</td>
+<td>0.01%</td>
+<td>92%</td>
+<td>14 ms</td>
+<td>123 ms</td>
+<td>1.0</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>97%</td>
+<td>&lt; 0.01%</td>
+<td>79%</td>
+<td>15 ms</td>
+<td>143 ms</td>
+<td>2.5</td>
+</tr>
+<tr class="odd">
+<td>32</td>
+<td>100%</td>
+<td>0%</td>
+<td>55%</td>
+<td>16 ms</td>
+<td>99 ms</td>
+<td>75</td>
+</tr>
+</tbody>
+</table>
+<p><em>“LP gap” = how far below the true optimum the LP relaxation’s value lies.</em></p>
+<ul>
+<li><strong>The strong formulation’s LP relaxation is almost always the answer itself.</strong> Gurobi solves every one at the root node, without branching.</li>
+<li><strong>The weak one’s relaxation is far too optimistic.</strong> It is 8–10× slower and needs branching, especially at high prices.</li>
+<li><strong>This is what makes a real-time version possible.</strong> A 50-bird percept solves in about 15 ms, so the observer can keep up with a live flock.</li>
+<li><strong>It is also why the dual prices of Part 1 are meaningful here:</strong> when the LP is integral, its dual prices the actual grouping.</li>
+</ul>
+<h3 id="sensitivity-over-time-and-price">Sensitivity over time and price</h3>
+<p>The model gives a whole trade-off curve at every moment, not just one answer. So we can map the optimal number of groups over <strong>time</strong> and <strong>price</strong> at once:</p>
+<figure><img src="media/boids_phase.png" alt="Two heat maps with time on the x-axis and price per group λ on a log scale on the y-axis, colored by the optimal number of groups. Left, a predator passes at 3 s: one group everywhere before about 4.5 s, then a burst of many groups at low prices around 5 to 7 s, settling to 3 groups across a wide band of prices. Right, one bird startles at 3 s: one group at high prices throughout, 2 groups in a band of prices that widens just after the startle and narrows again as the bird rejoins." / loading="lazy"><figcaption>Each column is one moment; each row is one price. Color is the number of groups the model would see. The white horizontal line is <span class="math inline">\(\lambda = 8\)</span>, used in the animations. The dashed line is the event.</figcaption></figure>
+<p><strong>How to read it.</strong> A tall band of one color means a robust percept: observers with very different memory prices would agree. Thin slivers mean an ambiguous moment.</p>
+<ul>
+<li><strong>Predator (left).</strong> After the attack, the flock goes through a brief stretch where the answer depends strongly on the price (many colors stacked between 5 and 7 s). It then settles into 3 groups over a wide range of prices, which is where it ends up.</li>
+<li><strong>Startle (right).</strong> The lone bird earns its own group only when groups are cheap enough. The band of prices where “2 groups” wins widens right after the startle, while the bird is far away, and shrinks as it drifts back.</li>
+</ul>
+<h3 id="watching-the-dual-prices">Watching the dual prices</h3>
+<p>The dual price <span class="math inline">\(\alpha_i\)</span> from Part 1, what it costs to explain bird <span class="math inline">\(i\)</span>, is a map of <em>where the tension is</em> in a flock:</p>
+<figure><img src="media/boids_duals.png" alt="Three snapshots of a flock at 2.0 s, 4.8 s and 8.2 s, each bird colored by its dual price on a scale from 0 to 8. At 2.0 s all birds are pale (cheap). At 4.8 s, mid-split, the birds along the seam where the flock is tearing are darker. At 8.2 s the flock is in three groups and the darkest birds are two stragglers between groups." / loading="lazy"><figcaption>Birds colored by their dual price at <span class="math inline">\(\lambda = 8\)</span>, before, during and after a predator attack. Mid-split (center), the expensive birds sit along the seam where the flock is tearing apart. Afterwards (right), the most expensive birds are stragglers between groups.</figcaption></figure>
+<p>And for a single startled bird:</p>
+<figure><img src="media/boids_dual_trace.png" alt="Line chart of dual price against time. The other 49 birds stay near 0.5 throughout. The startled bird’s dual price jumps after the startle at 3 s, reaches exactly λ = 8 at about 3.9 s, stays pinned at 8 while it has its own perceived group (shaded, about 3.7 to 9.9 s), then falls back toward 4 as it rejoins the flock." / loading="lazy"><figcaption>What it costs to explain the startled bird (orange) vs. everyone else (blue). Shaded: the model gives the bird its own group.</figcaption></figure>
+<p>This is complementary slackness you can see.</p>
+<ol type="1">
+<li>After the startle, the bird becomes expensive to explain.</li>
+<li>Its price rises until it hits <span class="math inline">\(\lambda\)</span>, the price of a group.</li>
+<li>It then stays pinned at exactly <span class="math inline">\(\lambda\)</span> for as long as it has its own group: a bird alone in its group pays the full price.</li>
+<li>When it drifts back, its price drops below <span class="math inline">\(\lambda\)</span>, and it is reabsorbed into the flock.</li>
+</ol>
+<h3 id="result-bigger-splinters-are-seen-more-easily">Result: bigger splinters are seen more easily</h3>
+<figure><img src="media/boids_threshold.png" alt="Three scatter panels, one per position scale σp = 1, 2 and 4. Each dot is one splinter: x is its size in birds (log scale), y is the highest price at which the model still sees it as its own group, from never to 64. Lone birds spread low, with medians at 16, 4 and 2 in the three panels. Splinters of 2 to 9 and of 10 or more birds cluster at the top, with medians at 64 in every panel." / loading="lazy"><figcaption>Each dot is one splinter, after it has physically broken away. The x-axis is its size. The y-axis is how expensive groups can get before the model stops seeing it as a separate group (“never” = not seen even at the cheapest price). Black bars are medians. The middle panel is the model used throughout; the outer panels weight position twice as much (left) or half as much (right) relative to velocity.</figcaption></figure>
+<p><strong>What to expect if the prediction holds:</strong> dots rising from left to right. Lone birds should sit low (seen only when groups are cheap), big splinters high (seen even when groups are expensive).</p>
+<p><strong>What it shows:</strong></p>
+<ul>
+<li><strong>The rise is clear.</strong> In the main model (middle), lone birds are seen as separate up to a median price of 4. Splinters of 2 or more birds are seen up to the top of the range (64).</li>
+<li><strong>There is spread among lone birds.</strong> About a quarter are seen at every price: those that flew far and fast. A handful are never seen: those that stayed near the flock.</li>
+<li><strong>The ordering survives the sensitivity check.</strong> Whether position counts for more or less than velocity (left and right panels), lone birds sit lowest. Only the overall level shifts.</li>
+</ul>
+<p>This is a <strong>prediction, not yet a fit to people.</strong> It is directly testable: show people these flocks and ask what groups they see. That is the next step.</p>
+<hr />
+<h2 id="what-we-learned">What we learned</h2>
+<ol type="1">
+<li><strong>Grouping can be written as a classic optimization problem.</strong> Every object is explained by a group, groups cost something, and mismatch costs something. The number of groups isn’t fixed in advance; it falls out of the balance.</li>
+<li><strong>The price of a group is the model’s exchange rate between memory and accuracy.</strong> Its sensitivity analysis (the interval of prices that give the same answer) measures how robust a percept is, and that robustness predicts people’s agreement, confidence and speed. A price can only produce counts on the convex hull of <span class="math inline">\(D(K)\)</span>, which separates it from a hard budget.</li>
+<li><strong>The dual explains the size effect.</strong> Each object has a price, the cost of explaining it. A new group forms when its members can jointly pay for it, so big splinters split off sooner than lone stragglers.</li>
+<li><strong>Hierarchy needs a second level, but not a second price.</strong> A flat model can’t say “a pair inside a group”. Two-level facility location with one price per group can, with three parameters. It explains people’s choices in the three-dot task better than our earlier model and predicts a second experiment best.</li>
+<li><strong>The failures are informative.</strong> The price map shows why the model calls hierarchy “global”: a hierarchy is squeezed between two cheaper explanations, one group more and one group fewer.</li>
+<li><strong>What counts as “similar” matters as much as the optimization.</strong> Hop distance instead of straight-line distance fixed flocks being split for no reason, with no extra rules.</li>
+</ol>
+<h3 id="limitations">Limitations</h3>
+<ul>
+<li>The flock predictions are not yet tested against people.</li>
+<li>The three-dot model still underestimates how often people say H, and its single best answer is never H.</li>
+<li>The model groups around a representative <em>object</em> rather than a group average. That keeps the problem small enough to solve exactly. A group-average version would be closer to k-means, which is much harder to solve exactly at 50 objects. For squared-distance mismatch, the best representative costs at most twice as much as the group average, so the two versions can’t differ wildly.</li>
+<li>Groups are formed from velocity as well as position, so the model can occasionally make groups whose birds are interleaved in space. It’s not clear people ever see those.</li>
+</ul>
+<h3 id="whats-next">What’s next</h3>
+<p><strong>A grouping error during tracking.</strong> The cleanest next test uses Bill, Pailian, Gershman and Drugowitsch (2020, <em>PNAS</em>). It uses the same kind of stimuli as the three-dot task, but people track 3 of 7 dots and then click on them. Their trial-level data are public. When a distractor shares a motion group with a target, people click it by mistake far more often. In the counter-rotating condition, that distractor is clicked on 13% of trials, against 3% for the others (computed from the public data, 20 participants). With independent motion, mistakes are spread evenly. Facility location predicts this directly: a target and a distractor explained by the same representative become hard to tell apart. Testing it needs a rule for turning groups into clicks, which is the next modeling step.</p>
+<p><strong>Other kinds of grouping.</strong> The same objective covers grouping by similarity. Just add feature differences (color, size, orientation) to <span class="math inline">\(c_{ij}\)</span>. Classic dot-lattice experiments (Kubovy and colleagues) found two clean laws:</p>
+<ul>
+<li>the odds of seeing a lattice organized one way depend only on the <em>ratio</em> of dot spacings (the “pure distance law”);</li>
+<li>proximity and similarity <em>add</em> in log-odds.</li>
+</ul>
+<p>A quick check suggests that the model, read out with the same probabilistic choice rule as in Part 2, reproduces both, if distances are measured relative to the nearest dot spacing. Grouping by good continuation and closure is a poor fit for representatives. Those are chains and cycles, better posed as shortest-path or spanning-tree problems.</p>
+<hr />
+<p><em>Data: Yang, S., Bill, J., Drugowitsch, J., &amp; Gershman, S. J. (2021). Human visual motion perception shows hallmarks of Bayesian structural inference. Scientific Reports, 11, 3714. Bill, J., Pailian, H., Gershman, S. J., &amp; Drugowitsch, J. (2020). Hierarchical structure is employed by humans during visual motion perception. PNAS, 117, 24581. Code, figures and animations: <code>scripts/</code> in this repository. Regenerate the media with <code>docs/tutorial/make_media.sh</code>.</em></p>
+
+</main></body></html>

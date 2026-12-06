@@ -1,0 +1,67 @@
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.75in]{geometry}
+\usepackage{amsmath, amssymb, bm}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{graphicx}
+
+% --- compact one-page layout
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
+\setlist{nosep, leftmargin=1.5em}
+
+% run-in bold section headings: \heading{Data}
+\newcommand{\heading}[1]{\textbf{#1:}}
+
+% --- notation shortcuts
+\newcommand{\R}{\mathbb{R}}
+\begin{document}
+
+\vspace*{-0.35in}
+\begin{center}
+    {\large\bfseries Resource-Constrained Multiple Object Tracking}\\[2pt]
+    Jonathan Tjandra, Laura Xia, Yoni Friedman - 15.C57 \quad$\cdot$\quad Project Milestone
+\end{center}
+\vspace{-6pt}
+
+\heading{Problem Description}
+When people track objects in busy scenes, we perceptually group objects that are close together or moving together (for example, a flock of birds). One argument for why is efficiency: given limited working memory, grouping lets us track more objects with fewer resources (memory and computation). Standard multiple object tracking (MOT) instead keeps one track per object and matches detections to tracks one-to-one in every frame. We model grouping as a many-to-one assignment, in an optimization problem that trades tracking error against the cost of the representation. We measure cost by the number of groups: with one filter per group, this sets both \emph{memory} (the number of states tracked from frame to frame) and \emph{computation} (the size of the matching problem solved in each frame). Each group has a price $\lambda$; a hard limit on working memory is a cap of $K$ groups. Our hypothesis is that a tracker that represents groups predicts the positions of all objects with nearly the same error as one track per object, at a fraction of the memory and computation.
+
+\heading{Data}
+We built a generator of synthetic 2D scenes. Objects are generated in groups of one to five members. Each group has its own dynamics, and each member inherits them with additional noise on its position within the group. The model receives only noisy, unlabeled detections in each frame (a list of 2D positions); the true grouping and object identities are held out for scoring.
+
+\heading{Methods}
+At each frame, a constant-velocity Kalman filter gives an estimated position $p_i$ and velocity $v_i$ for each of the $N$ tracked objects. Grouping is then a facility-location problem whose candidate group representations are the objects themselves. Let $y_j \in \{0,1\}$ indicate that object $j$ represents a group, and $x_{ij} \in \{0,1\}$ that object $i$ is tracked through representation $j$. The cost $c_{ij}$ is the mismatch in position and velocity, normalized by the expected spread within a group:
+\vspace{-8pt}
+\begin{align*}
+    \min_{x,y} \quad & \sum_{i,j} c_{ij}x_{ij} + \lambda \sum_{j} y_j,
+    \quad\left(c_{ij} = \frac{\lVert p_i - p_j \rVert^2}{\sigma_p^2} + \frac{\lVert v_i - v_j \rVert^2}{\sigma_v^2}\right) \\
+    \text{s.t.} \quad & \sum_{j} x_{ij} = 1, \quad \forall i \\
+                      & x_{ij} \le y_j, \quad \forall i, j \\
+                      & x_{ij}, y_j \in \{0,1\}, \quad \forall i, j
+\end{align*}
+Every object belongs to exactly one open group. The hard-budget version drops the $\lambda$ term and adds $\sum_j y_j \le K$. The velocity term separates objects that move together from objects that are merely close. We solve the model with Gurobi, one frame at a time, using only current and past frames.
+
+\begin{minipage}[t]{0.7\textwidth}
+\vspace{0pt}
+\heading{Preliminary Results}
+On two generated scenes (13 objects in 4 groups; 22 objects in 7 groups), the model recovers the true grouping in 99\% and 84\% of frames, with parameters set by hand. With a hard budget, tracking cost falls steeply as $K$ rises to the true number of groups and is nearly flat beyond it (figure: first scene, true object states). Every object still has its own filter in this version, so grouping does not yet save memory or computation.
+\end{minipage}\hfill
+\begin{minipage}[t]{0.28\textwidth}
+\vspace{-5pt}
+\centering
+\includegraphics[width=\linewidth]{figs/frontier_seed1.png}
+\end{minipage}
+
+\heading{Next Steps}
+(1) Move the Kalman filter from objects to groups, so the model runs online with one state per group and detections are matched to groups. (2) Link the grouping across frames with a cost for changing an object's group, so that merging and splitting become decisions. (3) Compare the budget a grouped tracker needs against one track per object at similar error, and use the relaxation and its dual to interpret $\lambda$ as the marginal value of one more group. If time allows, we will test on real-world pedestrian trajectories.
+
+\heading{Practical Implication}
+Facility location is NP-hard in general, but these instances are small, and once groups exist each frame only requires matching detections to a few groups. Memory and computation then grow with the number of groups in a scene, not the number of objects, which matters for systems with limited onboard resources such as small robots. Because the groups follow how people perceive a scene, the output may also be easier for people to interpret, and the formulation offers a way to study human perceptual grouping with the tools of optimization.
+\end{document}

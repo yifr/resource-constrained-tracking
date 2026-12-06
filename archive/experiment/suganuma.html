@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Common motion · Suganuma &amp; Yokosawa</title>
+<style>
+* {box-sizing:border-box} body{margin:0;background:#f6f5f0;color:#202c28;font:16px/1.45 "DM Sans",system-ui,sans-serif}
+main{max-width:1450px;margin:auto;padding:clamp(18px,4vw,60px)} h1{font:normal clamp(34px,4.5vw,65px)/1.05 Georgia,serif;letter-spacing:-.045em;margin:0 0 10px}
+p{margin:6px 0 18px} .bar{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;padding:14px 0;border-block:1px solid #bac3ba}
+label{display:grid;gap:3px;font-size:13px} select,button,input{font:inherit;color:inherit} button,select,input[type=number]{padding:7px 10px;border:1px solid #89978e;border-radius:5px;background:white}
+button{cursor:pointer} button:disabled{opacity:.5} button.primary{background:#205444;color:white;border-color:#205444;min-width:85px}
+input[type=number]{width:90px} .check{display:flex;align-items:center;align-self:center} #panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:18px}
+article{min-width:0} article:only-child{max-width:720px;width:100%;margin:auto} h2{font:normal 24px Georgia,serif;margin:20px 0 8px}
+.surround{background:#888;padding:3.5%} canvas{display:block;background:#000;width:100%;aspect-ratio:4/3;touch-action:manipulation}
+.score{font-size:14px;min-height:22px;margin:5px 0} #clock{font-variant-numeric:tabular-nums} .playback{display:flex;align-items:center;gap:12px;margin-top:15px}
+input[type=range]{flex:1;min-width:35px;accent-color:#205444} details{margin-top:22px;max-width:900px} summary{cursor:pointer;font-weight:600} details p{margin:8px 0} a{color:#205444}
+</style>
+<main>
+<h1>Tracking through common motion</h1>
+<p>Suganuma &amp; Yokosawa (2006) · Stimulus reconstruction</p>
+<div class="bar">
+<label>Experiment<select id="experiment"><option value="1">1 · Squares</option><option value="2" selected>2 · Parallel motion</option><option value="3">3 · Delayed paths</option></select></label>
+<label>View<select id="view"></select></label>
+<label>Seed<input id="seed" type="number" min="0" max="4294967295" value="27"></label>
+<button id="fresh">New trial</button>
+<label class="check"><input type="checkbox" id="overlay"> Highlight active pairs</label>
+<button id="save">Export trajectories</button>
+</div>
+<div id="panels"></div>
+<div class="playback"><button class="primary" id="play">Play</button><button id="replay">Restart</button><input id="scrub" type="range" aria-label="Trial time"><span id="clock"></span></div>
+<p id="status"></p>
+<details><summary>Stimulus parameters and reconstruction choices</summary>
+<p>Each trial starts with 1 s still, a 2 s target cue flashing at 2 Hz, and 1 s still. The motion sequence has 640 frames at 42.5 Hz. The black field represents 20 × 15 degrees. Experiment 1 uses four targets among eight 1.2° outline squares. Experiments 2 and 3 use five targets among ten 1.1° outline circles. Outlines are 0.05° wide. All centers are at least 3.6° apart on the first and last motion frames. Browser size sets the physical scale.</p>
+<p>During independent motion, speed ranges from 0.5 to 4.5°/s. Speed and heading change on separate clocks at intervals of 0.4–2 s, by up to 1°/s and 90° respectively. Each constrained pair contains a target and a distractor. Their five-second windows start at distinct half-second offsets between 3 and 7 s of motion.</p>
+<p><b>Chase.</b> Pairs start collinear at 3.6° (experiment 1) or 5.5° (experiments 2 and 3). The follower travels along the leader’s reflected path at the same speed. The gap is measured along that path and can shorten in straight-line distance at a wall. <b>Parallel.</b> Partners translate together 5.5° apart and bounce simultaneously. <b>Trail.</b> The follower traces the leader’s variable-speed path with a one-second lag, including through turns. <b>Control.</b> Each item moves independently throughout.</p>
+<p>These are newly generated paths. The generator uses uniform draws for unspecified random choices, specular wall reflections, and centers bounded by the item radius. For parallel motion it samples headings that stay more than 30° from the pair axis after either wall reflection. Independent segments are generated backward and forward from the paired interval to join without position jumps. Trials are conditioned on endpoint spacing. Items can cross during motion. The seed reproduces a display; changing the condition generates different paths. The optional pair colors, replay, and synchronized comparison are viewing aids.</p>
+<p>The export contains synthetic coordinates in degrees, measured rightward and downward from the top left, sampled at the nominal frame times. Each item has a stable ID for inspecting trajectories. Pair labels and target flags are ground truth for analysis.</p>
+<a href="https://doi.org/10.1068/p5487">Source paper · Methods §§2.1, 3.1, 4.1</a>
+</details></main>
+<script id="generator">
+'use strict';
+const FPS=42.5, FRAMES=640, LAST=(FRAMES-1)/FPS, TAU=2*Math.PI;
+const conditions={1:['control','chase'],2:['control','chase','parallel'],3:['control','chase','trail']};
+const palette=['#6adfea','#fba784','#a6df77','#e9aaf7','#f4dc68'];
+function rng(seed){
+  let value=seed>>>0;
+  return ()=>{value=(value+0x6D2B79F5)>>>0;let t=Math.imul(value^(value>>>15),value|1);
+    t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296};
+}
+function between(r,a,b){return a+(b-a)*r()}
+function shuffle(r,a){for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function state(x,y,s,a){return {x,y,vx:s*Math.cos(a),vy:s*Math.sin(a)}}
+function reverse(p){return {...p,vx:-p.vx,vy:-p.vy}}
+function axis(x,v,t,lo,hi){
+  const w=hi-lo, z=((x-lo+v*t)%(2*w)+2*w)%(2*w);
+  return z<w?[lo+z,v]:[hi-(z-w),-v];
+}
+function advance(p,t,b){
+  const [x,vx]=axis(p.x,p.vx,t,b[0],b[1]), [y,vy]=axis(p.y,p.vy,t,b[2],b[3]);
+  return {x,y,vx,vy};
+}
+function perturb(r,p,turn,speed){
+  const a=Math.atan2(p.vy,p.vx)+(turn?between(r,-Math.PI/2,Math.PI/2):0);
+  const s=Math.max(.5,Math.min(4.5,Math.hypot(p.vx,p.vy)+(speed?between(r,-1,1):0)));
+  return state(p.x,p.y,s,a);
+}
+// Sample a continuous path made of independent turn/speed events. Bounces can occur between events.
+function walk(r,initial,duration,b){
+  const events=[{at:0,p:initial}];
+  let nextTurn=between(r,.4,2), nextSpeed=between(r,.4,2);
+  while(Math.min(nextTurn,nextSpeed)<duration){
+    const at=Math.min(nextTurn,nextSpeed), prev=events[events.length-1];
+    const turn=at===nextTurn, speed=at===nextSpeed;
+    events.push({at,p:perturb(r,advance(prev.p,at-prev.at,b),turn,speed)});
+    if(turn)nextTurn+=between(r,.4,2);
+    if(speed)nextSpeed+=between(r,.4,2);
+  }
+  return t=>{let i=events.length-1;while(i>0 && events[i].at>t)i--;
+    return advance(events[i].p,t-events[i].at,b)};
+}
+function initial(r,b){return state(between(r,b[0],b[1]),between(r,b[2],b[3]),between(r,.5,4.5),TAU*r())}
+function join(r,core,start,b){
+  const before=walk(r,reverse(perturb(r,core(0),true,true)),start,b);
+  const after=walk(r,perturb(r,core(5),true,true),LAST-start-5,b);
+  return t=>t<start?reverse(before(start-t)):t<=start+5?core(t-start):after(t-start-5);
+}
+function makePair(r,mode,start,gap,b){
+  let paths;
+  if(mode==='trail'){
+    const lead=walk(r,initial(r,b),6,b);
+    // Generate the last second of the leader's independent prelude as part of the shared history.
+    const pre=walk(r,reverse(perturb(r,lead(0),true,true)),start-1,b);
+    const post=walk(r,perturb(r,lead(6),true,true),LAST-start-5,b);
+    const leader=t=>t<start-1?reverse(pre(start-1-t)):t<=start+5?lead(t-start+1):post(t-start-5);
+    return [leader,join(r,t=>lead(t),start,b)];
+  }
+  const phi=TAU*r(), dx=gap*Math.cos(phi), dy=gap*Math.sin(phi);
+  // Coordinates of the rear member lie in the common feasible range of both members.
+  const bounds=[b[0]+Math.max(0,-dx),b[1]-Math.max(0,dx),b[2]+Math.max(0,-dy),b[3]-Math.max(0,dy)];
+  const base=initial(r,bounds), speed=Math.hypot(base.vx,base.vy);
+  if(mode==='chase'){
+    const rear=state(base.x,base.y,speed,phi);
+    const along=t=>advance(rear,t,b);
+    paths=[t=>along(t+gap/speed),along];
+  }else{
+    let a;
+    do{a=TAU*r()}while(Math.max(Math.abs(Math.cos(a-phi)),Math.abs(Math.cos(a+phi)))>=Math.cos(Math.PI/6));
+    const path=t=>advance(state(base.x,base.y,speed,a),t,bounds);
+    paths=[t=>{const p=path(t);return {...p,x:p.x+dx,y:p.y+dy}},path];
+  }
+  return paths.map(f=>join(r,f,start,b));
+}
+function clearEndpoints(paths,accepted){
+  const ends=paths.map(f=>[f(0),f(LAST)]);
+  for(let i=0;i<ends.length;i++){
+    for(const other of [...accepted,...ends.slice(0,i)]){
+      for(let k=0;k<2;k++)if(Math.hypot(ends[i][k].x-other[k].x,ends[i][k].y-other[k].y)<3.6)return null;
+    }
+  }
+  return ends;
+}
+function trial(exp,mode,seed){
+  const r=rng((seed^(exp*2179)^(['control','chase','parallel','trail'].indexOf(mode)*13007))>>>0);
+  const n=exp===1?4:5, radius=exp===1?.6:.55, b=[radius,20-radius,radius,15-radius];
+  const slots=shuffle(r,Array.from({length:9},(_,i)=>3+.5*i)).slice(0,n);
+  const leaderCount=n===4?2:2+(seed%2);
+  const leadTargets=shuffle(r,Array.from({length:n},(_,i)=>i<leaderCount));
+  for(let restart=0;restart<50;restart++){
+    const items=[],accepted=[];
+    const units=mode==='control'?2*n:n;
+    for(let j=0;j<units;j++){
+      let success=false;
+      for(let attempt=0;attempt<3000;attempt++){
+        const paths=mode==='control'?[walk(r,initial(r,b),LAST,b)]:makePair(r,mode,slots[j],exp===1?3.6:5.5,b);
+        const ends=clearEndpoints(paths,accepted);
+        if(!ends)continue;
+        accepted.push(...ends);
+        paths.forEach((at,k)=>items.push({at,target:mode==='control'?j<n:(k===0)===leadTargets[j],
+          pair:mode==='control'?null:j,role:mode==='control'?null:mode==='parallel'?'partner':k===0?'leader':'follower'}));
+        success=true;break;
+      }
+      if(!success)break;
+    }
+    if(items.length===2*n)return {exp,mode,seed,radius,items:shuffle(r,items),starts:mode==='control'?[]:slots};
+  }
+  throw Error('Could not place this seed. Choose a new trial.');
+}
+</script>
+<script>
+const $=id=>document.getElementById(id), cue=4, end=cue+FRAMES/FPS;
+let panels=[],time=0,running=false,lastStamp=null,request=0;
+const title=s=>s[0].toUpperCase()+s.slice(1);
+function motionFrame(){return Math.min(FRAMES-1,Math.max(0,Math.floor((time-cue)*FPS+1e-8)))}
+function paint(panel){
+  const {data,canvas,chosen}=panel,ctx=canvas.getContext('2d');
+  const width=Math.max(20,Math.round(canvas.clientWidth*window.devicePixelRatio));
+  if(canvas.width!==width || canvas.height!==Math.round(width*.75)){canvas.width=width;canvas.height=Math.round(width*.75)}
+  ctx.setTransform(canvas.width/20,0,0,canvas.height/15,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,20,15);
+  const t=motionFrame()/FPS, response=time>=end, marked=$('overlay').checked;
+  data.items.forEach((item,i)=>{
+    if(item.target && time>=1 && time<3 && (Math.floor((time-1)*4)%2)===1)return;
+    const {x,y}=item.at(t),start=data.starts[item.pair];
+    const active=time>=cue && !response && item.pair!==null && start<=t && t<start+5;
+    ctx.strokeStyle=marked&&active?palette[item.pair]:'#fff';ctx.lineWidth=.05;
+    ctx.beginPath();
+    if(data.exp===1)ctx.rect(x-data.radius,y-data.radius,2*data.radius,2*data.radius);
+    else ctx.arc(x,y,data.radius,0,TAU);
+    if(response && chosen.has(i)){ctx.fillStyle=panel.scored?(item.target?'#1a805d':'#b14740'):'#3a6482';ctx.fill()}
+    ctx.stroke();
+  });
+}
+function draw(){
+  panels.forEach(paint);$('scrub').value=time;
+  $('clock').textContent=time.toFixed(1)+' s';
+  $('play').textContent=running?'Pause':time>=end?'Replay':'Play';
+  $('status').textContent=time<1?'Watch the outlines.':time<3?'Remember the flashing targets.':time<cue?'Keep track of those targets.':
+    time<end?'Track the cued items.':('Select '+(panels[0].data.exp===1?'four':'five')+' targets in each field to score your choices.');
+}
+function stop(){running=false;lastStamp=null;cancelAnimationFrame(request)}
+function tick(stamp){
+  if(!running)return;
+  if(lastStamp!==null)time=Math.min(end,time+(stamp-lastStamp)/1000);
+  lastStamp=stamp;if(time>=end)stop();draw();if(running)request=requestAnimationFrame(tick);
+}
+function clearChoices(){for(const p of panels){p.chosen.clear();p.scored=false;p.score.textContent=''}}
+function rebuild(){
+  stop();time=0;const exp=Number($('experiment').value),seed=Number($('seed').value)>>>0;
+  $('seed').value=seed; const modes=$('view').value==='all'?conditions[exp]:[$('view').value];
+  panels=[];$('panels').replaceChildren();
+  for(const mode of modes){
+    const data=trial(exp,mode,seed),article=document.createElement('article');
+    article.innerHTML='<h2>'+title(mode)+'</h2><div class="surround"><canvas aria-label="'+title(mode)+' stimulus"></canvas></div><div class="score"></div>';
+    $('panels').append(article);
+    const canvas=article.querySelector('canvas'),score=article.querySelector('.score');
+    const panel={data,canvas,score,chosen:new Set(),scored:false};panels.push(panel);
+    canvas.onclick=e=>{
+      if(time<end||panel.scored)return;
+      const rect=canvas.getBoundingClientRect(),x=20*(e.clientX-rect.left)/rect.width,y=15*(e.clientY-rect.top)/rect.height;
+      const id=data.items.findIndex(item=>{const p=item.at(LAST),dx=Math.abs(p.x-x),dy=Math.abs(p.y-y);
+        return (exp===1?Math.max(dx,dy):Math.hypot(dx,dy))<=data.radius+.12});
+      if(id<0)return;
+      if(panel.chosen.has(id))panel.chosen.delete(id);else panel.chosen.add(id);
+      const count=data.items.length/2;
+      score.textContent=panel.chosen.size+' of '+count+' selected';
+      if(panel.chosen.size===count){
+        panel.scored=true;const correct=[...panel.chosen].filter(i=>data.items[i].target).length;
+        score.textContent=correct+' / '+count+' targets identified';
+      }
+      draw();
+    };
+  }
+  draw();
+}
+function setViews(){
+  const modes=conditions[Number($('experiment').value)];$('view').replaceChildren();
+  for(const name of ['all',...modes])$('view').add(new Option(name==='all'?'Compare conditions':title(name),name));
+  rebuild();
+}
+$('scrub').max=end;$('scrub').min=0;$('scrub').step='any';
+$('scrub').oninput=()=>{stop();time=Number($('scrub').value);clearChoices();draw()};
+$('play').onclick=()=>{if(running){stop();draw();return}if(time>=end){time=0;clearChoices()}running=true;lastStamp=null;request=requestAnimationFrame(tick);draw()};
+$('replay').onclick=()=>{stop();time=0;clearChoices();running=true;request=requestAnimationFrame(tick);draw()};
+$('experiment').onchange=setViews;$('view').onchange=rebuild;$('seed').onchange=rebuild;
+$('fresh').onclick=()=>{$('seed').value=(Number($('seed').value)+1)>>>0;rebuild()};
+$('overlay').onchange=draw;window.addEventListener('resize',draw);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){stop();draw()}});
+$('save').onclick=()=>{
+  const payload={source:'Synthetic reconstruction of Suganuma & Yokosawa (2006), DOI 10.1068/p5487',
+    field_deg:[20,15],origin:'top left, +x right, +y down',fps:FPS,frames:FRAMES,
+    motion_time:'frame index / fps, starting after the 4-second cue sequence',coordinates:'frames[frame][item] = [x_deg, y_deg]',
+    conditions:panels.map(({data})=>({experiment:data.exp,condition:data.mode,seed:data.seed,
+      pair_windows_s:data.starts.map(s=>[s,s+5]),items:data.items.map(({at,...meta},id)=>({id,...meta})),
+      frames:Array.from({length:FRAMES},(_,f)=>data.items.map(item=>{const {x,y}=item.at(f/FPS);return [x,y]}))}))};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='suganuma-exp'+panels[0].data.exp+'-seed'+panels[0].data.seed+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+setViews();
+</script></html>
